@@ -1709,3 +1709,6 @@ input[type="file"]::file-selector-button:hover { border-color: var(--jade); back
 .mform2 .mf-amtwrap .mf-amount { flex: 0 1 auto; }
 .mform2 .mf-amtwrap { flex: none; }
 .mform2 .mf-cur { position: static; transform: none; }
+
+.sl-flips .sl-del { padding: 4px 10px; }
+.sl-tools .danger { margin-left: auto; }

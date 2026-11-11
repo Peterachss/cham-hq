@@ -787,6 +787,13 @@ if (!CONFIGURED) {
         checks: {}, createdAt: serverTimestamp() });
     },
     async setSaleOpen(id, open) { await updateDoc(doc(db, "sales", id), { open, updatedAt: serverTimestamp() }); },
+    async deleteOrder(id) { await deleteDoc(doc(db, "orders", id)); },
+    /** a sale and every order placed on it */
+    async deleteSale(id) {
+      const os = await getDocs(query(collection(db, "orders"), where("sale", "==", id)));
+      await Promise.all(os.docs.map((d) => deleteDoc(d.ref)));
+      await deleteDoc(doc(db, "sales", id));
+    },
     async setSaleLogged(id, logged) { await updateDoc(doc(db, "sales", id), { logged, updatedAt: serverTimestamp() }); },
     async addManualOrder(sale, order) {
       const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";

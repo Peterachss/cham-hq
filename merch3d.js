@@ -17,7 +17,7 @@
   const THREE_URL = CDN + "/+esm";
   const GLTF_URL = CDN + "/examples/jsm/loaders/GLTFLoader.js/+esm";
   const ROOM_URL = CDN + "/examples/jsm/environments/RoomEnvironment.js/+esm";
-  const ATLAS_URL = "merch3d.webp?v=88";
+  const ATLAS_URL = "merch3d.webp?v=89";
   let threeP = null, atlasP = null;
   const loadThree = () => threeP || (threeP = Promise.all([import(THREE_URL), import(GLTF_URL), import(ROOM_URL)])
     .then(([THREE, G, R]) => ({ THREE, GLTFLoader: G.GLTFLoader, RoomEnvironment: R.RoomEnvironment })));
@@ -45,7 +45,7 @@
      it from behind. Sleeve prints are placed on the sleeves themselves. */
   const PIECES = [
     {
-      kind: "hoodie", title: "Hoodie", model: "models/hoodie.glb?v=88",
+      kind: "hoodie", title: "Hoodie", model: "models/hoodie.glb?v=89",
       yFront: 0, yBack: 448, tileH: 448,
       colours: ["cream", "navy", "forest", "pink", "charcoal", "blue"],
       ribs: { hem: 200, cuff_l: 36, cuff_r: 36 },
@@ -57,7 +57,7 @@
       ]
     },
     {
-      kind: "tee", title: "T-shirt", model: "models/tee.glb?v=88",
+      kind: "tee", title: "T-shirt", model: "models/tee.glb?v=89",
       yFront: 896, yBack: 1284, tileH: 388,
       colours: ["white", "navy", "forest", "pink", "charcoal", "blue"],
       ribs: { collar: 90 },

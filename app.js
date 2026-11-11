@@ -4439,7 +4439,16 @@
 
     const tools = el("div", { class: "sl-tools" }, [linkIn, copy,
       admin ? el("button", { class: "act ghost", type: "button", text: s.open ? "Close orders" : "Reopen orders",
-        onclick: (e) => { e.currentTarget.disabled = true; window.ChamLive.setSaleOpen(s.id, !s.open).catch((err) => toast("Didn\u2019t save. " + (err.code || err.message))); } }) : null]);
+        onclick: (e) => { e.currentTarget.disabled = true; window.ChamLive.setSaleOpen(s.id, !s.open).catch((err) => toast("Didn\u2019t save. " + (err.code || err.message))); } }) : null,
+      admin ? el("button", { class: "act ghost danger", type: "button", text: "Delete sale",
+        title: "Delete this sale and all " + os.length + " of its orders",
+        onclick: async (e) => {
+          const b = e.currentTarget;
+          if (!tapTwice(b, os.length ? "Tap again to delete the sale and its " + os.length + " order" + (os.length === 1 ? "" : "s") : "Tap again to delete the sale")) return;
+          b.disabled = true;
+          try { await window.ChamLive.deleteSale(s.id); toast("Deleted " + s.name); }
+          catch (err) { b.disabled = false; toast("Didn\u2019t delete. " + (err.code || err.message)); }
+        } }) : null]);
 
     const makeLine = el("div", { class: "sl-make" }, [el("span", { class: "sl-k", text: "Make" })].concat(
       (s.items || []).map((it) => el("span", { class: "sl-chip" }, [el("b", { text: String(make[it.id] || 0) }), document.createTextNode(" \u00d7 " + it.name)]))));
@@ -4484,7 +4493,15 @@
           el("span", { text: what + (o.note ? " \u2014 \u201c" + o.note + "\u201d" : "") + (o.contact ? " \u00b7 " + o.contact : "") })
         ]),
         el("span", { class: "sl-amt" }, [el("b", { text: fmtVnd(orderTotal(o, s)) }), el("span", { text: o.pay === "transfer" ? "transfer" : "cash" })]),
-        el("div", { class: "sl-flips" }, [flip("paid", "Paid"), flip("pickedUp", "Picked up")])
+        el("div", { class: "sl-flips" }, [flip("paid", "Paid"), flip("pickedUp", "Picked up"),
+          admin ? el("button", { class: "act ghost danger sl-del", type: "button", text: "Delete", "aria-label": "Delete " + o.name + "\u2019s order",
+            onclick: async (e) => {
+              const b = e.currentTarget;
+              if (!tapTwice(b, "Tap again")) return;
+              b.disabled = true;
+              try { await window.ChamLive.deleteOrder(o.id); toast("Deleted " + o.name + "\u2019s order"); }
+              catch (err) { b.disabled = false; toast("Didn\u2019t delete. " + (err.code || err.message)); }
+            } }) : null])
       ]));
     });
 

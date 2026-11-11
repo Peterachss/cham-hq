@@ -9,10 +9,10 @@
    amount of reloading helped. Offline still works: every response is copied
    into the cache on the way past, and the cache answers when the network
    cannot. */
-const CACHE = "cham-hq-v88";
+const CACHE = "cham-hq-v89";
 const SHELL = [
-  "./", "./index.html", "./styles.css?v=88", "./merch.js?v=88", "./merch3d.js?v=88", "./merch3d.webp?v=88", "./app.js?v=88",
-  "./firebase-config.js?v=88", "./live.js?v=88", "./manifest.webmanifest",
+  "./", "./index.html", "./styles.css?v=89", "./merch.js?v=89", "./merch3d.js?v=89", "./merch3d.webp?v=89", "./app.js?v=89",
+  "./firebase-config.js?v=89", "./live.js?v=89", "./manifest.webmanifest",
   "./icons/icon-180.png", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"
 ];
 
