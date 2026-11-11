@@ -4303,10 +4303,12 @@
     }
 
     const list = $("sale-list");
+    const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.stock : null;
     list.replaceChildren();
     const sales = SALES.slice().sort((a, b) => (b.open - a.open) || String(b.date || "").localeCompare(String(a.date || "")));
     if (!sales.length) list.appendChild(el("p", { class: "viz-none", text: "No sales yet. Tap + New sale once the details are set." }));
     sales.forEach((s) => list.appendChild(saleCard(s)));
+    if (focused) { const back = list.querySelector('[data-stock="' + focused + '"]'); if (back) back.focus(); }
   }
 
   function saleForm() {
@@ -4404,6 +4406,59 @@
         el("div", { class: "sf-row" }, [pay, total, save]), msg])]);
   }
 
+  /*
+   * Inventory: an admin types how many of each product they have on hand;
+   * it is set against the orders not picked up yet, so a short product
+   * shows before the stall, not at it.
+   */
+  function stockBlock(s, os, admin) {
+    const stock = s.stock || {};
+    const items = s.items || [];
+    if (!items.length) return null;
+    const counted = items.some((it) => typeof stock[it.id] === "number");
+    if (!admin && !counted) return null;
+    let short = 0;
+    const rows = items.map((it) => {
+      const toFill = os.filter((o) => !o.pickedUp).reduce((a, o) => a + qtyOf(o.items[it.id]), 0);
+      const have = typeof stock[it.id] === "number" ? stock[it.id] : null;
+      const d = have == null ? null : have - toFill;
+      if (d != null && d < 0) short++;
+      const res = d == null ? el("span", { class: "st-res", text: "\u2014" })
+        : el("span", { class: "st-res " + (d < 0 ? "bad" : d > 0 ? "ok" : ""), text: d < 0 ? "Short " + (-d) : d > 0 ? d + " spare" : "Exactly enough" });
+      const box = admin ? el("input", { class: "ad-in st-in", type: "number", min: "0", max: "9999", step: "1", inputmode: "numeric",
+        value: have == null ? "" : String(have), placeholder: "\u2013", "data-stock": s.id + ":" + it.id, "aria-label": "How many " + it.name + " you have",
+        onkeydown: (e) => { if (e.key === "Enter") e.currentTarget.blur(); },
+        onchange: async (e) => {
+          const b = e.currentTarget, raw = b.value.trim();
+          const n = raw === "" ? null : Number(raw);
+          if (n != null && (!Number.isInteger(n) || n < 0 || n > 9999)) { toast("Use a whole number from 0 to 9999."); b.value = have == null ? "" : String(have); return; }
+          if (n === have) return;
+          b.classList.add("saving");
+          try { await window.ChamLive.setSaleStock(s.id, it.id, n); }
+          catch (err) { b.classList.remove("saving"); toast("Didn\u2019t save. " + (err.code || err.message)); }
+        } })
+        : el("b", { class: "st-have", text: have == null ? "\u2013" : String(have) });
+      return el("div", { class: "st-row" }, [
+        el("span", { class: "st-name", text: it.name }),
+        el("span", { class: "st-num", text: String(toFill) }),
+        box, res
+      ]);
+    });
+    return el("div", { class: "sl-stock" }, [
+      el("div", { class: "st-top" }, [
+        el("span", { class: "st-title", text: "Inventory" }),
+        short ? el("span", { class: "st-res bad", text: "Short on " + short + " product" + (short === 1 ? "" : "s") })
+          : counted ? el("span", { class: "st-res ok", text: "Enough for every order" }) : null
+      ]),
+      el("div", { class: "st-row st-headrow", "aria-hidden": "true" }, [
+        el("span", { text: "Product" }), el("span", { class: "st-num", text: "To hand out" }),
+        el("span", { text: "In stock" }), el("span", { text: "" })
+      ]),
+      ...rows,
+      el("p", { class: "st-note", text: admin ? "Type what you have now. \u201cTo hand out\u201d counts orders not picked up yet." : "\u201cTo hand out\u201d counts orders not picked up yet." })
+    ]);
+  }
+
   const manualOrderForms = new Map();
   function saleCard(s) {
     const formKey = s.id + JSON.stringify(s.items);
@@ -4452,6 +4507,8 @@
 
     const makeLine = el("div", { class: "sl-make" }, [el("span", { class: "sl-k", text: "Make" })].concat(
       (s.items || []).map((it) => el("span", { class: "sl-chip" }, [el("b", { text: String(make[it.id] || 0) }), document.createTextNode(" \u00d7 " + it.name)]))));
+
+    const inv = stockBlock(s, os, admin);
 
     const nums = el("div", { class: "sl-nums" }, [
       el("span", { text: os.length + " order" + (os.length === 1 ? "" : "s") }),
@@ -4506,7 +4563,7 @@
     });
 
     return el("section", { class: "sale-card" + (s.open ? " open" : ""), "data-sk": "sale:" + s.id }, [
-      head, tools, admin && s.open ? manualOrderForms.get(formKey) : null, os.length ? makeLine : null, os.length ? nums : el("p", { class: "sl-empty", text: s.open ? "No orders yet \u2014 add a buyer here or share the link." : "No orders." }),
+      head, tools, admin && s.open ? manualOrderForms.get(formKey) : null, os.length ? makeLine : null, inv, os.length ? nums : el("p", { class: "sl-empty", text: s.open ? "No orders yet \u2014 add a buyer here or share the link." : "No orders." }),
       logBtn,
       os.length ? el("details", { class: "sl-det", open: os.length <= 40 }, [el("summary", { text: "All " + os.length + " orders" }), rows]) : null
     ]);

@@ -1712,3 +1712,29 @@ input[type="file"]::file-selector-button:hover { border-color: var(--jade); back
 
 .sl-flips .sl-del { padding: 4px 10px; }
 .sl-tools .danger { margin-left: auto; }
+
+/* Inventory on a sale card: what is on hand against what is still to hand out */
+.sl-stock { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.sl-stock .st-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
+.sl-stock .st-title { font-size: 14px; font-weight: 600; color: var(--ink); }
+.sl-stock .st-row { display: grid; grid-template-columns: minmax(0, 1fr) 88px 84px 118px; align-items: center; gap: 10px; font-size: 13.5px; color: var(--ink-2); }
+.sl-stock .st-headrow { font-size: 11.5px; color: var(--muted); }
+.sl-stock .st-name { overflow-wrap: anywhere; color: var(--ink); }
+.sl-stock .st-num { text-align: right; font-variant-numeric: tabular-nums; }
+.sl-stock .st-in { width: 100%; height: 34px; padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.sl-stock .st-in.saving { opacity: .6; }
+.sl-stock .st-have { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.sl-stock .st-res { font-size: 13px; color: var(--muted); }
+.sl-stock .st-res.ok { color: var(--jade); }
+.sl-stock .st-res.bad { color: var(--clay); font-weight: 600; }
+.sl-stock .st-note { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+@media (max-width: 560px) {
+  /* phones: the product on its own line, its numbers underneath */
+  .sl-stock .st-headrow { display: none; }
+  .sl-stock .st-row { grid-template-columns: auto 72px minmax(0, 1fr); row-gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .sl-stock .st-row .st-name { grid-column: 1 / -1; font-weight: 500; }
+  .sl-stock .st-row .st-num { text-align: left; }
+  .sl-stock .st-row .st-num::after { content: " to hand out"; color: var(--muted); }
+  .sl-stock .st-have { text-align: left; }
+  .sl-stock .st-have::before { content: "Have "; color: var(--muted); font-weight: 400; }
+}

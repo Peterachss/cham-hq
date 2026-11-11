@@ -34,7 +34,7 @@ if (!CONFIGURED) {
   const {
     getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
     terminate, clearIndexedDbPersistence, collection, doc, getDoc, onSnapshot,
-    addDoc, updateDoc, deleteDoc, setDoc, serverTimestamp, query, where, orderBy, limit, getDocs
+    addDoc, updateDoc, deleteDoc, setDoc, serverTimestamp, query, where, orderBy, limit, getDocs, deleteField
   } = store_;
 
   /* a subscription's document id is a hash of its endpoint, so the same
@@ -456,7 +456,8 @@ if (!CONFIGURED) {
           const v = d.data();
           rows.push({ id: d.id, name: v.name || "Sale", date: v.date || null, pickup: v.pickup || "", note: v.note || "", allergens: v.allergens || "",
             items: Array.isArray(v.items) ? v.items : [], open: v.open === true,
-            logged: typeof v.logged === "number" ? v.logged : 0 });
+            logged: typeof v.logged === "number" ? v.logged : 0,
+            stock: v.stock && typeof v.stock === "object" ? v.stock : {} });
         });
         window.ChamHQ.setSales(rows);
       },
@@ -793,6 +794,10 @@ if (!CONFIGURED) {
       const os = await getDocs(query(collection(db, "orders"), where("sale", "==", id)));
       await Promise.all(os.docs.map((d) => deleteDoc(d.ref)));
       await deleteDoc(doc(db, "sales", id));
+    },
+    /** how many of one product are on hand; null clears it */
+    async setSaleStock(id, itemId, n) {
+      await updateDoc(doc(db, "sales", id), { ["stock." + itemId]: n == null ? deleteField() : n, updatedAt: serverTimestamp() });
     },
     async setSaleLogged(id, logged) { await updateDoc(doc(db, "sales", id), { logged, updatedAt: serverTimestamp() }); },
     async addManualOrder(sale, order) {
