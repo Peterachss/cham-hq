@@ -136,7 +136,11 @@ if (!CONFIGURED) {
       }
     });
 
-    bar.append(el("span", { class: "au-lead", text: "Members:" }), email, pass, go, forgot, note);
+    /* the shared bot account: fills its email so only the code is typed */
+    const bot = el("button", { class: "au-link", type: "button", text: "Bot",
+      onclick: () => { email.value = "bot@cham-hq.local"; pass.value = ""; pass.placeholder = "Bot code"; pass.focus(); } });
+
+    bar.append(el("span", { class: "au-lead", text: "Members:" }), email, pass, go, forgot, bot, note);
   }
 
   function showSignedIn(session) {
