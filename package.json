@@ -1,0 +1,9 @@
+{
+  "name": "cham-hq",
+  "private": true,
+  "description": "Chạm HQ. The site itself needs no build; this file only lists what api/broadcast.js (the Vercel function) needs.",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "firebase-admin": "^13.10.0"
+  }
+}

@@ -230,6 +230,29 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // The live broadcast popup (notify-popup.js, sent from admin/notify/).
+    // Anyone may read, signed in or not: the popup shows on public pages
+    // too, so nothing private goes in here (no emails, just the text and
+    // the sender's person key). Only admins send, under their own name.
+    // Nobody edits a message or deletes it: an admin can only mark it
+    // cleared, which takes it off everybody's screen.
+    match /broadcasts/{bId} {
+      function bc() { return request.resource.data; }
+      allow read:   if true;
+      allow create: if isAdmin()
+                    && bc().keys().hasOnly(['text', 'by', 'createdAt', 'cleared'])
+                    && bc().text is string
+                    && bc().text.size() > 0
+                    && bc().text.size() <= 300
+                    && bc().by == me().personKey
+                    && bc().createdAt == request.time
+                    && bc().cleared == false;
+      allow update: if isAdmin()
+                    && bc().diff(resource.data).affectedKeys().hasOnly(['cleared'])
+                    && bc().cleared == true;
+      allow delete: if false;
+    }
+
     // What Chạm has done, and how complete the evidence for it is - the
     // roadmap's "what we should track" list. Counts only, never names.
     // Any member may file the after-event review (and nothing else);

@@ -12,3 +12,6 @@ __pycache__/
 # the site's base data is members-only: it lives in Firestore (site/data),
 # uploaded with scripts/publish_data.py - never in this public repo
 data.json
+
+# installed for api/broadcast.js; Vercel installs its own
+node_modules/

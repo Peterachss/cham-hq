@@ -39,6 +39,7 @@ async function seed() {
     await setDoc(doc(db, "updates", "u-emily"), { who: "emily", text: "hi", date: "2026-09-26" });
     await setDoc(doc(db, "pushSubs", "s-emily"), { email: EMILY, endpoint: "https://fcm.googleapis.com/e", keys: {} });
     await setDoc(doc(db, "chatDrafts", "2026-09-26"), { date: "2026-09-26", status: "pending", lines: [] });
+    await setDoc(doc(db, "broadcasts", "b-1"), { text: "Sale moved to Friday", by: "peter", createdAt: Timestamp.now(), cleared: false });
     await setDoc(doc(db, "announcements", "a-1"), { text: "hi", by: "peter", createdBy: PETER, status: "pending" });
     await setDoc(doc(db, "activities", "act"), { name: "Bake sale #2", type: "fundraiser", checks: { money: true } });
     await setDoc(doc(db, "sponsors", "sp"), { name: "Goofoo", stage: "todo" });
@@ -70,6 +71,10 @@ const anon = () => env.unauthenticatedContext().firestore();
 
 const ANN = (by, key, extra = {}) => ({ text: "Are we still doing the ice cream sale?", by: key, byName: "x",
   createdBy: by, status: "pending", createdAt: serverTimestamp(), ...extra });
+
+// a broadcast popup message; pass { field: undefined } to leave a field out
+const BC = (key, extra = {}) => Object.fromEntries(Object.entries({ text: "Meeting moved to 5pm", by: key,
+  createdAt: serverTimestamp(), cleared: false, ...extra }).filter(([, v]) => v !== undefined));
 
 const ORD = (extra = {}) => ({ sale: "s-open", name: "Minh", cls: "10A", contact: "", items: { v: 2 }, pay: "cash",
   note: "", code: "B3X9", paid: false, pickedUp: false, pushed: false, createdAt: serverTimestamp(), ...extra });
@@ -164,6 +169,22 @@ const cases = [
   ["member cannot list drafts",              false, () => getDocs(query(collection(as(EMILY), "chatDrafts"), where("status", "==", "pending")))],
   ["member lists money (the site's query)",  true,  () => getDocs(collection(as(EMILY), "expenses"))],
   ["member lists tasks (the site's query)",  true,  () => getDocs(collection(as(EMILY), "tasks"))],
+
+  // ---------------------------------------------------------------- broadcast popup
+  ["anyone signed out reads the broadcast",  true,  () => getDoc(doc(anon(), "broadcasts/b-1"))],
+  ["admin sends a broadcast",                true,  () => addDoc(collection(as(BACH), "broadcasts"), BC("bach"))],
+  ["member cannot send a broadcast",         false, () => addDoc(collection(as(EMILY), "broadcasts"), BC("emily"))],
+  ["signed out cannot send a broadcast",     false, () => addDoc(collection(anon(), "broadcasts"), BC("peter"))],
+  ["admin cannot broadcast as someone else", false, () => addDoc(collection(as(PETER), "broadcasts"), BC("bach"))],
+  ["a broadcast needs text",                 false, () => addDoc(collection(as(PETER), "broadcasts"), BC("peter", { text: "" }))],
+  ["a broadcast is 300 characters at most",  false, () => addDoc(collection(as(PETER), "broadcasts"), BC("peter", { text: "x".repeat(301) }))],
+  ["a broadcast cannot start cleared",       false, () => addDoc(collection(as(PETER), "broadcasts"), BC("peter", { cleared: true }))],
+  ["no extra fields on a broadcast",         false, () => addDoc(collection(as(PETER), "broadcasts"), BC("peter", { email: PETER }))],
+  ["a broadcast cannot be backdated",        false, () => addDoc(collection(as(PETER), "broadcasts"), BC("peter", { createdAt: Timestamp.fromMillis(0) }))],
+  ["admin clears a broadcast",               true,  () => updateDoc(doc(as(BACH), "broadcasts/b-1"), { cleared: true })],
+  ["member cannot clear a broadcast",        false, () => updateDoc(doc(as(EMILY), "broadcasts/b-1"), { cleared: true })],
+  ["a broadcast's text can't be edited",     false, () => updateDoc(doc(as(PETER), "broadcasts/b-1"), { text: "changed" })],
+  ["nobody deletes a broadcast",             false, () => deleteDoc(doc(as(PETER), "broadcasts/b-1"))],
 
   // ---------------------------------------------------------------- announcements
   ["admin announces under own name",         true,  () => addDoc(collection(as(PETER), "announcements"), ANN(PETER, "peter"))],
