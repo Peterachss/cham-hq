@@ -81,6 +81,41 @@ Nothing in `%USERPROFILE%\.cham-hq\` is ever committed. It holds the real secret
 
 ---
 
+## The broadcast popup
+
+Type a message once and it pops up on every Chạm page (the HQ page, the pre-order
+page and the admin page): straight away for anyone with a page open, and once for
+anyone who opens one later. Each visitor sees a message once; closing it saves its
+id on their device.
+
+| Piece | Where |
+| --- | --- |
+| The popup | `notify-popup.js`, loaded by `index.html` and `order.html` |
+| The messages | Firestore `broadcasts` (`text`, `by`, `createdAt`, `cleared`). Anyone may read; only admins write |
+| Send it from the site | **/admin/notify/** - sign in with a Chạm admin account (Peter, Bach, Thy) |
+| Send it from anywhere else | `api/broadcast.js`, a Vercel function, protected by `ADMIN_PASSCODE` |
+
+**Clear** takes the current message off everybody's screen. Nothing is deleted.
+With the box ticked, a message also goes out as a phone notification through the
+existing Announce sender.
+
+### The send endpoint (Vercel)
+
+Import this repo as a Vercel project (framework: Other, no build command), then add two
+environment variables: `ADMIN_PASSCODE` (a long random passcode) and
+`FIREBASE_SERVICE_ACCOUNT` (the whole service account JSON). Then:
+
+```
+curl -X POST https://<your-project>.vercel.app/api/broadcast \
+  -H "x-admin-passcode: $ADMIN_PASSCODE" -H "content-type: application/json" \
+  -d '{"text": "hello everyone"}'
+```
+
+`{"text": "...", "push": false}` skips the phone notification, `{"action": "clear"}`
+clears, and a `GET` with the same header lists the last 5.
+
+---
+
 ## Changing the security rules
 
 Rules live in `firestore.rules`. Never publish them untested - a mistake either locks
@@ -138,6 +173,9 @@ firebase-config.js      Firebase settings and the push PUBLIC key (not secrets)
 styles.css              all the styling, light and dark
 sw.js                   offline, and showing notifications
 data.json               the public feed, calendar and people
+notify-popup.js         the broadcast popup every page shows
+admin/notify/           where admins send and clear a popup
+api/broadcast.js        the passcode send endpoint (Vercel)
 firestore.rules         who may read and write what
 tests/rules.test.mjs    58 checks the rules must pass before publishing
 scripts/push.py         push notifications

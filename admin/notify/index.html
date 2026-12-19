@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Send a popup · Chạm HQ</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b1310">
+<link rel="icon" href="../../icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@600&amp;display=swap">
+<link rel="stylesheet" href="../../styles.css?v=92">
+<!-- the few extra bits this page needs, in the site's own colours -->
+<style>
+  .na-wrap { max-width: 640px; margin: 0 auto; padding: 22px 18px 80px; }
+  .na-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-top: 16px; }
+  .na-card h2 { font-size: 16px; font-weight: 600; margin: 0 0 10px; }
+  .na-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+  .na-field label { font-size: 13px; color: var(--ink-2); }
+  .na-card input[type="email"], .na-card input[type="password"], .na-card textarea {
+    font: inherit; font-size: 14px; color: var(--ink); background: var(--sheet);
+    border: 1px solid var(--control); border-radius: 8px; padding: 8px 10px; width: 100%;
+  }
+  .na-card textarea { min-height: 110px; resize: vertical; }
+  .na-card input:focus-visible, .na-card textarea:focus-visible { outline: 2px solid var(--jade); outline-offset: 1px; }
+  .na-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .na-count { font-size: 12px; color: var(--muted); margin-left: auto; }
+  .na-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); margin-bottom: 12px; }
+  .na-status { font-size: 13px; color: var(--muted); min-height: 1.4em; margin: 10px 0 0; }
+  .na-status.bad { color: var(--clay); }
+  .na-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .na-list li { border: 1px solid var(--line-soft); border-radius: 10px; padding: 9px 11px; background: var(--sheet); }
+  .na-list .t { white-space: pre-line; overflow-wrap: anywhere; }
+  .na-list .m { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .na-list .on { color: var(--jade); font-weight: 600; }
+</style>
+</head>
+<body>
+<main class="na-wrap">
+  <header class="mark"><h1>Chạm HQ</h1><span class="dot"></span><span class="sub">Send a popup</span></header>
+  <p class="hint" style="margin-top:12px">Whatever you send here pops up straight away for everyone who has a Chạm page open,
+    and once for anyone who opens one later. Only Chạm admins can send.</p>
+
+  <!-- shown while we check who is signed in -->
+  <p id="na-wait" class="na-status">Checking your sign-in&hellip;</p>
+
+  <!-- signed out: the usual Chạm sign-in -->
+  <form id="na-signin" class="na-card" hidden>
+    <h2>Sign in with your Chạm account</h2>
+    <div class="na-field"><label for="na-email">Email</label><input id="na-email" type="email" autocomplete="username" required></div>
+    <div class="na-field"><label for="na-pass">Password</label><input id="na-pass" type="password" autocomplete="current-password" required></div>
+    <button class="au-go" type="submit">Sign in</button>
+    <p id="na-signin-status" class="na-status" role="status"></p>
+  </form>
+
+  <!-- signed in, but not an admin -->
+  <section id="na-denied" class="na-card" hidden>
+    <h2>This page is for Chạm admins</h2>
+    <p class="hint">You are signed in as <b id="na-who"></b>, which is not an admin account.</p>
+    <button class="btn" type="button" id="na-out-1">Sign out</button>
+  </section>
+
+  <!-- signed in as an admin: the sender -->
+  <div id="na-admin" hidden>
+    <form id="na-form" class="na-card">
+      <h2>New message</h2>
+      <div class="na-field">
+        <label for="na-text">Message</label>
+        <textarea id="na-text" maxlength="300" required aria-describedby="na-count"></textarea>
+      </div>
+      <label class="na-check"><input type="checkbox" id="na-push" checked>
+        Also send it as a phone notification to members who have notifications on</label>
+      <div class="na-row">
+        <button class="au-go" type="submit" id="na-send">Send to everyone</button>
+        <span class="na-count" id="na-count">0 / 300</span>
+      </div>
+      <p id="na-status" class="na-status" role="status"></p>
+    </form>
+
+    <section class="na-card" aria-labelledby="na-recent-h">
+      <div class="na-row" style="margin-bottom:10px">
+        <h2 id="na-recent-h" style="margin:0">Last 5 messages</h2>
+        <button class="btn" type="button" id="na-clear" style="margin-left:auto">Clear</button>
+      </div>
+      <p class="hint" style="margin-bottom:10px">Clear takes the current message off everybody's screen. It stays in this list.</p>
+      <ul class="na-list" id="na-list"><li class="m">Nothing sent yet.</li></ul>
+    </section>
+
+    <p class="na-row" style="margin-top:16px"><span class="hint" style="margin:0">Signed in as <b id="na-me"></b></span>
+      <button class="au-link" type="button" id="na-out-2">Sign out</button></p>
+  </div>
+</main>
+
+<script src="../../firebase-config.js?v=92"></script>
+<script type="module" src="notify-admin.js?v=92"></script>
+<script type="module" src="../../notify-popup.js?v=92"></script>
+</body>
+</html>
