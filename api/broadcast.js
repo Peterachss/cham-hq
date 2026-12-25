@@ -33,7 +33,12 @@ const MAX = 300;   // the same limit as firestore.rules and the admin page
 /* Connect once per warm server, not on every request. */
 function db() {
   if (!getApps().length) {
-    initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
+    const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+    // Previews must never write to the live database.
+    if (process.env.VERCEL_ENV !== "production" && sa.project_id !== "cham-hq-staging") {
+      throw new Error("Preview deployments may only use the cham-hq-staging service account");
+    }
+    initializeApp({ credential: cert(sa) });
   }
   return getFirestore();
 }
