@@ -2040,3 +2040,69 @@ input[type="file"]::file-selector-button:hover { border-color: var(--jade); back
 @media (max-width: 550px) {
   #me .home-task .acts > .act { min-height: 34px; padding-inline: 8px; }
 }
+
+/* Operations overview, using the native task/card scale and dark jade theme. */
+#operations-content { display: grid; gap: 12px; min-width: 0; }
+#operations-content [hidden] { display: none !important; }
+#operations-content .op-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+#operations-content .op-intro h2 { font-size: 17px; line-height: 1.35; font-weight: 600; margin: 0 0 3px; }
+#operations-content .op-intro p { margin: 0; }
+#operations-content .op-muted { color: var(--muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+#operations-content .op-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+#operations-content .op-stat { display: grid; gap: 4px; padding: 11px 13px; align-content: start; }
+#operations-content .op-stat-number { font-size: 25px; font-weight: 600; line-height: 1.1; color: var(--jade); font-variant-numeric: tabular-nums; }
+#operations-content .op-stat-text { font-size: 17px; font-weight: 600; line-height: 1.3; }
+#operations-content .op-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: start; }
+#operations-content .op-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#operations-content .op-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 13px 14px; }
+#operations-content .op-card-head { display: flex; align-items: flex-start; gap: 9px; flex-wrap: wrap; }
+#operations-content .op-heading { flex: 1; min-width: 95px; }
+#operations-content .op-heading h3, #operations-content .op-developer h3 { font-size: 15px; font-weight: 600; margin: 0 0 3px; line-height: 1.35; }
+#operations-content .op-heading p { color: var(--muted); font-size: 11px; margin: 0; line-height: 1.35; }
+#operations-content .op-icon { background: var(--jade-soft); color: var(--jade); border: 1px solid var(--control); width: 28px; height: 28px; font-size: 15px; line-height: 1; display: grid; place-items: center; flex: none; border-radius: 8px; }
+#operations-content .op-instagram-card .op-icon { font-size: 12px; font-weight: 600; letter-spacing: -.02em; }
+#operations-content .op-pill { color: var(--muted); border-radius: 999px; background: var(--slate-soft); padding: 2px 7px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+#operations-content .op-pill.good { color: var(--jade); background: var(--jade-soft); }
+#operations-content .op-pill.warn { color: var(--marigold); background: var(--marigold-soft); }
+#operations-content .op-pill.bad { color: var(--clay); background: var(--clay-soft); }
+#operations-content .op-card > p { margin: 0; }
+#operations-content .op-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+#operations-content .op-actions .act, #operations-content .op-top > .act, #operations-content .op-developer > .act { min-height: 32px; }
+#operations-content .op-fields { display: grid; gap: 8px; min-width: 0; }
+#operations-content .op-fields > p { margin: 0; }
+#operations-content .op-label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+#operations-content .op-select { width: 100%; min-width: 0; font: inherit; font-size: 13px; }
+#operations-content .op-progress-input { width: 72px; min-width: 0; font: inherit; font-size: 13px; }
+#operations-content .op-inline-label { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+#operations-content .op-recorded { display: grid; gap: 4px; min-width: 0; padding: 8px; border-radius: 8px; background: var(--card-2); }
+#operations-content .op-recorded-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; }
+#operations-content .op-recorded-head b { font-variant-numeric: tabular-nums; color: var(--jade); }
+#operations-content .op-recorded-track { height: 5px; border-radius: 5px; background: var(--line); overflow: hidden; }
+#operations-content .op-recorded-track i { display: block; height: 100%; width: 0; background: var(--jade); border-radius: 5px; }
+#operations-content .op-mini-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 7px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--ink-2); }
+#operations-content .op-adapter-slot:empty { display: none; }
+#operations-content .op-developer { display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 13px 14px; }
+#operations-content .op-developer p { margin: 0; }
+#operations-content .op-diagnostic-row { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; padding-bottom: 6px; border-bottom: 1px solid var(--line-soft); font-size: 12px; }
+#operations-content .op-diagnostic-row span:last-child { color: var(--muted); }
+#operations-content .op-developer > .act { align-self: flex-start; }
+@media (max-width: 800px) {
+  #operations-content .op-grid { display: flex; flex-direction: column; }
+  #operations-content .op-column { display: contents; }
+  #operations-content .op-connection-card { order: 0; }
+  #operations-content .op-task-card { order: 1; }
+  #operations-content .op-sponsor-card { order: 2; }
+  #operations-content .op-instagram-card { order: 3; }
+  #operations-content .op-approval-card { order: 4; }
+}
+@media (max-width: 550px) {
+  #operations-content { gap: 9px; }
+  #operations-content .op-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+  #operations-content .op-stat:last-child { grid-column: 1 / -1; }
+  #operations-content .op-stat { padding: 10px; }
+  #operations-content .op-stat-text { font-size: 15px; }
+  #operations-content .op-stat-number { font-size: 23px; }
+  #operations-content .op-grid { gap: 9px; }
+  #operations-content .op-card { padding: 11px; }
+  #operations-content .op-actions .act, #operations-content .op-top > .act, #operations-content .op-developer > .act { min-height: 36px; }
+}

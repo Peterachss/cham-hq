@@ -11,6 +11,8 @@
  *   - a member can tick off their own jobs
  *   - admins (Peter, Bach) can add, edit and delete anybody's
  * ------------------------------------------------------------------ */
+import { mountOperations } from "./operations-dashboard.mjs?v=1";
+
 const CFG = window.CHAM_FIREBASE || {};
 const CONFIGURED = Boolean(CFG.apiKey && CFG.projectId);
 
@@ -145,30 +147,26 @@ if (!CONFIGURED) {
 
   // Set the exact approved Worker HTTPS origin when the backend has passed release review.
   const OPERATIONS_ORIGIN = "https://cham-hq-operations.bachhoangsg.workers.dev";
-  let operationsAbort, operationsTasks = [];
+  let operationsAbort, operationsTasks = [], operationsTasksReady = false, operationsTasksCached = false, operationsView;
   function showOperations(user, session) {
     operationsAbort?.abort();
+    operationsView = null;
     operationsAbort = new AbortController();
     const {signal} = operationsAbort;
     const tab = document.getElementById("tab-operations");
     const panel = document.getElementById("operations-content");
-    tab.hidden = !OPERATIONS_ORIGIN || !user || !session?.admin || !window.ChamHQ.adminModeOn();
+    const isAdmin = () => !signal.aborted && !!OPERATIONS_ORIGIN && !!user &&
+      auth.currentUser === user && session?.admin === true && window.ChamHQ.adminModeOn();
+    tab.hidden = !isAdmin();
     panel.replaceChildren();
     if (tab.hidden) {
       if (document.body.dataset.view === "operations") document.getElementById("tab-me").click();
       return;
     }
-    const status = el("p", {role:"status",text:"Check your connection before reviewing a task."});
-    const check = el("button", {type:"button",class:"act",text:"Check Connection", onclick:async () => {
-      try {
-        const result = await request({op:"status"});
-        if (!signal.aborted) status.textContent = result.progressEnabled
-          ? "Connected · task progress edits enabled" : "Connected · read-only operations";
-      } catch { if (!signal.aborted) status.textContent = "Operations unavailable. Check your connection and admin access."; }
-    }});
     async function request(body) {
+      if (!isAdmin()) throw Error("Admin mode required");
       const token = await user.getIdToken();
-      if (signal.aborted || auth.currentUser !== user || !window.ChamHQ.adminModeOn()) throw Error("Admin mode required");
+      if (!isAdmin()) throw Error("Admin mode required");
       const response = await fetch(OPERATIONS_ORIGIN + "/api/operations", {
         method:"POST", credentials:"omit", cache:"no-store", redirect:"error", signal,
         headers:{"Content-Type":"application/json",Authorization:"Bearer "+token}, body:JSON.stringify(body),
@@ -176,40 +174,18 @@ if (!CONFIGURED) {
       if (!response.ok) throw Error("Operations unavailable");
       return response.json();
     }
-    const taskPicker = el("select", {"aria-label":"Task"});
-    taskPicker.append(el("option",{value:"",text:"Choose a task"}));
-    for (const task of operationsTasks) taskPicker.append(el("option",{value:task.id,text:task.title}));
-    const taskStatus = el("p",{role:"status"});
-    const progress = el("input",{type:"number",min:"0",max:"100",step:"1","aria-label":"Progress percentage"});
-    const save = el("button",{type:"button",class:"act",text:"Confirm Progress",disabled:true});
-    let selected;
-    progress.disabled = true;
-    taskPicker.onchange = async () => {
-      const id = taskPicker.value;
-      selected = null;
-      save.disabled = progress.disabled = true;
-      taskStatus.textContent = "";
-      if (!id) return;
-      try {
-        const [task, state] = await Promise.all([request({op:"task",id}),request({op:"status"})]);
-        if (signal.aborted || taskPicker.value !== id) return;
-        selected = task;
-        progress.value = task.progress ?? "";
-        save.disabled = progress.disabled = !state.progressEnabled || !["open","doing","blocked"].includes(task.status);
-        taskStatus.textContent = task.title + " · " + (task.progress == null ? "No percentage recorded" : task.progress + "%");
-      } catch { if (!signal.aborted && taskPicker.value === id) taskStatus.textContent = "Task could not be read."; }
-    };
-    save.onclick = async () => {
-      if (!selected || progress.value === "" || !progress.checkValidity()) return;
-      const id = taskPicker.value;
-      save.disabled = taskPicker.disabled = progress.disabled = true;
-      try {
-        const saved = await request({op:"progress",id,version:selected.version,progress:Number(progress.value)});
-        if (!signal.aborted) taskStatus.textContent = "Verified progress · " + saved.progress + "%";
-      } catch { if (!signal.aborted) taskStatus.textContent = "Update unconfirmed. Select the task again to refresh its current progress."; }
-      finally { selected = null; taskPicker.disabled = false; taskPicker.value = ""; }
-    };
-    panel.append(check,status,taskPicker,taskStatus,progress,save);
+    function navigate(view, tool) {
+      if (!isAdmin()) return;
+      const target = document.getElementById("tab-"+view);
+      if (target && !target.hidden) target.click();
+      const label = tool === "requests" ? "From the chat" : tool === "system" && session.sysadmin === true ? "Background jobs" : null;
+      if (!label) return;
+      const btn = [...document.querySelectorAll("#tool-bar .tool-btn")].find(b => b.textContent.startsWith(label));
+      if (btn && btn.getAttribute("aria-pressed") !== "true") btn.click();
+    }
+    operationsView = mountOperations({root:panel, request, isAdmin,
+      isDeveloper: () => isAdmin() && session.sysadmin === true, signal, navigate});
+    operationsView?.updateTasks(operationsTasks, operationsTasksReady, operationsTasksCached);
   }
   let activeOperationsSession;
   function showSignedIn(session) {
@@ -342,6 +318,8 @@ if (!CONFIGURED) {
   onAuthStateChanged(auth, async (user) => {
     activeOperationsSession = null;
     operationsTasks = [];
+    operationsTasksReady = false;
+    operationsTasksCached = false;
     showOperations(null, null);
     if (unsubTasks) { unsubTasks(); unsubTasks = null; }
     if (unsubUpdates) { unsubUpdates(); unsubUpdates = null; }
@@ -456,14 +434,19 @@ if (!CONFIGURED) {
         });
         window.ChamHQ.setTasks(rows);
         if (activeOperationsSession === session && auth.currentUser === user) {
-          const firstLoad = operationsTasks.length === 0;
           operationsTasks = rows;
-          if (firstLoad) showOperations(user, session);
+          operationsTasksReady = true;
+          operationsTasksCached = qs.metadata?.fromCache === true;
+          operationsView?.updateTasks(operationsTasks, true, operationsTasksCached);
         }
       },
       (err) => {
         console.error("Chạm HQ: lost the task feed", err);
         window.ChamHQ.setTasks(null);
+        if (activeOperationsSession === session && auth.currentUser === user) {
+          operationsTasks = []; operationsTasksReady = false; operationsTasksCached = false;
+          operationsView?.updateTasks([], false);
+        }
       });
 
     // Live entries in the day-by-day feed. These sit on top of whatever is
