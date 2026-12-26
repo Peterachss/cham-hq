@@ -1866,6 +1866,17 @@
     const due = t.due ? (late ? "Was due " : "Due ") + relDay(t.due) : "No due date";
     const kind = late ? "late" : t.status;
     const pct = typeof t.progress === "number" && Number.isFinite(t.progress) ? Math.max(0, Math.min(100, t.progress)) : null;
+    const details = homeLink("Details", "Open task in Tasks", () => homeOpenTasks(t.who, "live", t));
+    // Reuse the native permission-checked controls, and put the single
+    // interactive progress track after the compact task actions.
+    const editable = HOME_SOURCE.tasks === "available" && canEdit(t);
+    const actions = editable ? taskActions(t) : el("div", { class: "acts" });
+    actions.insertBefore(details, actions.firstChild);
+    const slider = actions.querySelector(".slwrap");
+    if (slider) {
+      slider.querySelector(".sl-k").textContent = "Progress";
+      actions.appendChild(slider);
+    }
     const body = el("div", { class: "body" }, [
       el("div", { class: "home-task-top" }, [
         el("span", { class: "pill " + kind, text: late ? "overdue" : (STATUS[t.status]?.label || "open") }),
@@ -1873,15 +1884,12 @@
       ]),
       el("div", { class: "tt", text: t.title }),
       t.note ? el("div", { class: "note", text: t.note }) : null,
-      pct !== null ? el("div", { class: "home-progress", role: "progressbar", "aria-label": "Recorded progress for " + t.title,
+      actions,
+      !slider ? (pct !== null ? el("div", { class: "home-progress", role: "progressbar", "aria-label": "Recorded progress for " + t.title,
         "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": pct }, [
         el("span", { class: "home-progress-trk" }, [el("i", { style: "width:" + pct + "%" })]),
-        el("b", { text: Math.round(pct) + "%" })]) : el("span", { class: "home-note", text: "No progress recorded" }),
-      homeLink("Details", "Open task in Tasks", () => homeOpenTasks(t.who, "live", t))
+        el("b", { text: Math.round(pct) + "%" })]) : el("span", { class: "home-note", text: "No progress recorded" })) : null
     ]);
-    // The historical base data is only a fallback; no live write controls
-    // are shown until the task subscription has verifiably delivered rows.
-    if (HOME_SOURCE.tasks === "available" && canEdit(t)) body.appendChild(taskActions(t));
     return el("article", { class: "card task home-task s-" + kind }, [body]);
   }
   function homeEvent(e, featured = false) {

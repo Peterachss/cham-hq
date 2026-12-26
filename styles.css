@@ -1838,13 +1838,24 @@ input[type="file"]::file-selector-button:hover { border-color: var(--jade); back
 #me .home-task.s-late .home-task-due { color: var(--clay); }
 #me .home-task .tt { font-size: 15px; line-height: 1.35; font-weight: 600; }
 #me .home-task .note { line-height: 1.45; }
-#me .home-task .home-link { align-self: flex-start; padding-left: 0; min-height: 28px; }
+#me .home-task .home-link { min-height: 30px; padding: 4px 7px; font-size: 11px; }
 #me .home-progress { display: flex; align-items: center; gap: 10px; color: var(--jade); font-size: 11px; line-height: 1.2; }
 #me .home-progress-trk { height: 5px; flex: 1; background: var(--line); border-radius: 9px; overflow: hidden; }
 #me .home-progress i { height: 100%; background: var(--jade); display: block; border-radius: 9px; }
 #me .home-progress b { font-weight: 600; min-width: 32px; text-align: right; }
 #me .home-note { font-size: 11px; color: var(--muted); }
-#me .home-task .acts { padding-top: 6px; border-top: 1px solid var(--line-soft); margin-top: 2px; }
+#me .home-task .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+#me .home-task .acts > .act { min-height: 30px; padding: 4px 9px; font: inherit; font-size: 11px; line-height: 1.2; white-space: nowrap; }
+#me .home-task .acts > .act.on { font-weight: 600; }
+#me .home-task .acts > .slwrap { flex: 1 0 100%; min-width: 0; display: flex; align-items: center; gap: 8px; margin: 4px 0 0; padding: 2px 0; }
+#me .home-task .sl-k { font: inherit; font-size: 11px; color: var(--muted); }
+#me .home-task .sl { min-width: 0; flex: 1; margin: 0; }
+#me .home-task .sl-n { min-width: 32px; font-size: 11px; font-weight: 600; color: var(--jade); font-variant-numeric: tabular-nums; }
+#me .home-task .home-progress { margin: 3px 0 1px; }
+@media (max-width: 550px) {
+  #me .home-task .acts > .act, #me .home-task .home-link { min-height: 34px; }
+  #me .home-task .acts > .act { padding-inline: 7px; }
+}
 #me .home-next-wrap { background: linear-gradient(125deg,#1a3c2d,var(--card)); border: 1px solid #406b59; border-radius: 13px; padding: 13px; }
 #me .home-next-label { font-size: 10px; font-weight: 650; color: #add7c4; letter-spacing: .095em; margin-bottom: 11px; }
 #me .home-next, #me .home-event { display: flex; align-items: flex-start; gap: 11px; min-width: 0; }
