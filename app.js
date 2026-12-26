@@ -1863,32 +1863,30 @@
   }
   function homeTask(t) {
     const late = t.status === "late" || (t.due && t.due < TODAY);
-    const due = t.due ? (late ? "Was due " : "Due ") + relDay(t.due) : "No due date";
     const kind = late ? "late" : t.status;
     const pct = typeof t.progress === "number" && Number.isFinite(t.progress) ? Math.max(0, Math.min(100, t.progress)) : null;
-    const details = homeLink("Details", "Open task in Tasks", () => homeOpenTasks(t.who, "live", t));
-    // Reuse the native permission-checked controls, and put the single
-    // interactive progress track after the compact task actions.
+    // Follow the native Tasks card order: title, note, status/date badges,
+    // action buttons; Home keeps one full-width progress control at the end.
+    const meta = el("div", { class: "meta" }, [
+      el("span", { class: "pill " + kind, text: late ? "overdue" : (STATUS[t.status]?.label || "open") }),
+      t.due ? el("span", { class: "pill due", text: (late ? "was due " : "due ") + pretty(t.due) })
+        : t.since ? el("span", { class: "pill due", text: "since " + pretty(t.since) }) : el("span", { class: "pill due", text: "No due date" })
+    ]);
     const editable = HOME_SOURCE.tasks === "available" && canEdit(t);
     const actions = editable ? taskActions(t) : el("div", { class: "acts" });
-    actions.insertBefore(details, actions.firstChild);
+    actions.appendChild(el("button", { class: "act ghost home-task-details", type: "button",
+      text: "Details", "aria-label": "Open task in Tasks", onclick: () => homeOpenTasks(t.who, "live", t) }));
     const slider = actions.querySelector(".slwrap");
-    if (slider) {
-      slider.querySelector(".sl-k").textContent = "Progress";
-      actions.appendChild(slider);
-    }
+    if (slider) actions.appendChild(slider);
     const body = el("div", { class: "body" }, [
-      el("div", { class: "home-task-top" }, [
-        el("span", { class: "pill " + kind, text: late ? "overdue" : (STATUS[t.status]?.label || "open") }),
-        el("span", { class: "home-task-due", text: due })
-      ]),
       el("div", { class: "tt", text: t.title }),
       t.note ? el("div", { class: "note", text: t.note }) : null,
+      meta,
       actions,
-      !slider ? (pct !== null ? el("div", { class: "home-progress", role: "progressbar", "aria-label": "Recorded progress for " + t.title,
+      !slider ? (pct !== null ? el("div", { class: "tprog", role: "progressbar", "aria-label": "Recorded progress for " + t.title,
         "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": pct }, [
-        el("span", { class: "home-progress-trk" }, [el("i", { style: "width:" + pct + "%" })]),
-        el("b", { text: Math.round(pct) + "%" })]) : el("span", { class: "home-note", text: "No progress recorded" })) : null
+        el("div", { class: "tprog-track" }, [el("i", { style: "width:" + pct + "%" })]),
+        el("span", { class: "tprog-n", text: Math.round(pct) + "%" })]) : el("span", { class: "home-note", text: "No progress recorded" })) : null
     ]);
     return el("article", { class: "card task home-task s-" + kind }, [body]);
   }

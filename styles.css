@@ -2024,3 +2024,19 @@ input[type="file"]::file-selector-button:hover { border-color: var(--jade); back
   #me .home-link, #me .home-collapse { min-height: 34px; }
   #me .home-task .acts > .act, #me .home-task .home-link { min-height: 34px; }
 }
+
+/* Native task-card ordering and control styling on Home. Only the action
+   wrapping and final full-width progress row differ for the narrow column. */
+#me .home-tasklist { gap: 9px; }
+#me .home-task { padding: 11px 13px; border-radius: var(--radius); }
+#me .home-task .body { gap: 5px; }
+#me .home-task .tt { font-size: 14.5px; line-height: inherit; }
+#me .home-task .note { line-height: inherit; }
+#me .home-task .acts { border: 0; margin-top: 5px; padding-top: 0; gap: 6px; }
+#me .home-task .acts > .act { font-size: 12px; min-height: 28px; line-height: 1.2; padding: 4px 10px; }
+#me .home-task .acts > .slwrap { margin-top: 2px; padding: 1px 0; gap: 7px; }
+#me .home-task .sl-k { font-size: 11.5px; }
+#me .home-task .sl-n { font-size: 12px; color: var(--ink-2); font-weight: 500; min-width: 34px; }
+@media (max-width: 550px) {
+  #me .home-task .acts > .act { min-height: 34px; padding-inline: 8px; }
+}
