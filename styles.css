@@ -1939,3 +1939,88 @@ input[type="file"]::file-selector-button:hover { border-color: var(--jade); back
 #me .home-arrow::before { content: ""; position: absolute; right: 0; top: 0; width: 6px; height: 6px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; border-radius: 1px; }
 #me .home-arrow::after { content: ""; position: absolute; top: 5px; left: 0; right: 0; height: 1.5px; background: currentColor; transform: rotate(-45deg); transform-origin: center; }
 @media (max-width: 550px) { #me .home-metric .home-metric-arrow { display: none; } }
+
+/* Home density: keep the native HQ type scale and compact card rhythm, while
+   retaining the existing visual signals, live controls, and panel order. */
+#me { gap: 12px; }
+#me .home-hero { grid-template-columns: minmax(0,1fr) minmax(170px,220px); gap: 18px; min-height: 0; padding: 20px 23px; border-radius: var(--radius); }
+#me .home-hero-main { gap: 8px; }
+#me .home-kicker { gap: 6px; font-size: 11px; }
+#me .home-kicker-mark { width: 22px; height: 22px; font-size: 13px; border-radius: 6px; }
+#me .home-greeting { gap: 10px; }
+#me .home-greeting > .av { width: 44px; height: 44px; font-size: 17px; box-shadow: 0 0 0 3px #6e9e8912; }
+#me .home-greeting h2 { font-size: clamp(24px,2vw,30px); font-weight: 600; margin-bottom: 3px; letter-spacing: -.025em; }
+#me .home-greeting p { font-size: 12px; }
+#me .home-focus { gap: 6px; font-size: 13px; }
+#me .home-focus .home-icon { width: 21px; height: 21px; font-size: 12px; }
+#me .home-points { gap: 6px; font-size: 11px; }
+#me .home-points > b { font-size: 18px; }
+#me .home-hero-chart { gap: 7px; }
+#me .home-ring { width: 104px; height: 104px; flex: none; box-shadow: 0 0 0 3px #82b6a211; }
+#me .home-ring > div { width: 87px; height: 87px; }
+#me .home-ring b { font-size: 28px; }
+#me .home-ring span { margin-top: 3px; font-size: 10px; }
+#me .home-icon { width: 27px; height: 27px; border-radius: 8px; font-size: 16px; }
+#me .home-metrics { gap: 10px; }
+#me .home-metric { display: grid; grid-template-columns: 27px minmax(0,1fr); grid-template-rows: auto auto auto; gap: 2px 9px; position: relative; padding: 11px 13px; border-radius: var(--radius); }
+#me .home-metric-head { display: contents; }
+#me .home-metric-head .home-icon { grid-row: 1 / 4; grid-column: 1; align-self: center; }
+#me .home-metric-arrow { position: absolute; top: 11px; right: 12px; font-size: 13px; }
+#me .home-metric strong { grid-column: 2; grid-row: 1; font-size: 25px; font-weight: 600; }
+#me .home-metric-label { grid-column: 2; grid-row: 2; font-size: 12px; }
+#me .home-metric small { grid-column: 2; grid-row: 3; font-size: 11px; }
+#me .home-team { padding: 10px 13px; gap: 15px; border-radius: var(--radius); }
+#me .home-team-title { gap: 8px; }
+#me .home-team-title h3 { font-size: 14px; }
+#me .home-team-counts { gap: 8px; }
+#me .home-team-counts > div { padding-left: 10px; }
+#me .home-team-counts b { font-size: 21px; }
+#me .home-columns, #me .home-column, #me .home-lower { gap: 12px; }
+#me .home-panel { gap: 9px; padding: 12px; border-radius: var(--radius); }
+#me .home-panel-content { gap: 9px; }
+#me .home-section-head h3 { font-size: 16px; font-weight: 600; margin-bottom: 2px; }
+#me .home-link, #me .home-collapse { min-height: 28px; }
+#me .home-task-chart { padding: 10px; gap: 7px; }
+#me .home-tasklist { gap: 8px; }
+#me .home-task { padding: 10px 12px; }
+#me .home-task .body { gap: 5px; }
+#me .home-task .tt { font-size: 14.5px; }
+#me .home-task .acts { margin-top: 3px; padding-top: 5px; gap: 4px; }
+#me .home-task .acts > .slwrap { margin-top: 2px; padding-block: 1px; }
+#me .home-next-wrap { padding: 10px; }
+#me .home-next-label { margin-bottom: 8px; }
+#me .home-next, #me .home-event { gap: 9px; }
+#me .home-date { width: 42px; min-height: 52px; border-radius: 8px; }
+#me .home-date b { font-size: 21px; }
+#me .home-next .home-date { width: 53px; min-height: 62px; border-radius: 9px; }
+#me .home-next .home-date b { font-size: 25px; }
+#me .home-next h4 { font-size: 16px; font-weight: 600; }
+#me .home-event-list { gap: 6px; }
+#me .home-event-list .home-event { padding: 8px 0; }
+#me .home-update-list { gap: 7px; }
+#me .home-update { padding: 9px 10px 6px; }
+#me .home-update .av { width: 25px; height: 25px; font-size: 11px; }
+#me .home-update p { margin-top: 3px; }
+#me .home-empty { padding: 10px; }
+@media (max-width: 550px) {
+  #me { gap: 10px; }
+  #me .home-hero { grid-template-columns: 1fr; gap: 10px; padding: 14px; }
+  #me .home-hero-main { gap: 6px; }
+  #me .home-hero-chart { padding-top: 9px; gap: 11px; }
+  #me .home-ring { width: 72px; height: 72px; }
+  #me .home-ring > div { width: 60px; height: 60px; }
+  #me .home-ring b { font-size: 22px; }
+  #me .home-ring span { font-size: 9px; }
+  #me .home-metrics { gap: 6px; }
+  #me .home-metric { grid-template-columns: 1fr; grid-template-rows: auto; gap: 2px; padding: 9px 8px; }
+  #me .home-metric-head .home-icon, #me .home-metric strong, #me .home-metric-label, #me .home-metric small { grid-column: 1; grid-row: auto; }
+  #me .home-metric-head .home-icon { width: 22px; height: 22px; font-size: 13px; margin-bottom: 3px; }
+  #me .home-metric strong { font-size: 23px; }
+  #me .home-metric-label { font-size: 11px; }
+  #me .home-metric small { font-size: 10px; }
+  #me .home-team { gap: 9px; padding: 10px; }
+  #me .home-panel { padding: 10px; }
+  #me .home-columns, #me .home-column, #me .home-lower { gap: 10px; }
+  #me .home-link, #me .home-collapse { min-height: 34px; }
+  #me .home-task .acts > .act, #me .home-task .home-link { min-height: 34px; }
+}
