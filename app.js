@@ -198,6 +198,9 @@
   const BASE_DAYS = DAYS;
   let SESSION = null;
   let LIVE_UPDATES = null;
+  const HOME_COLLAPSED = new Set();
+  const HOME_SOURCE = { tasks: "waiting", updates: "waiting", events: "waiting", meetings: "waiting" };
+  const homeSource = (key, rows) => { HOME_SOURCE[key] = Array.isArray(rows) ? "available" : "unavailable"; };
   let PHOTOS = null;
   let MERCH = null;
   let LEDGER = null;
@@ -223,7 +226,7 @@
       if (!d) { d = { date: u.date, label: null, tag: null, items: [] }; byKey.set(u.date, d); }
       if (u.tag && !d.tag) d.tag = u.tag;
       d.items.push({ who: u.who, text: u.text, key: u.key, id: u.id, auto: u.auto === true,
-                     event: u.event || null, amount: u.amount, kind: u.kind });
+                     event: u.event || null, ref: u.ref || null, amount: u.amount, kind: u.kind });
     });
     return [...byKey.values()].sort((a, b) => {
       if (!a.date) return 1;
@@ -234,6 +237,7 @@
 
   window.ChamHQ = {
     setTasks(rows) {
+      homeSource("tasks", rows);
       TASKS = Array.isArray(rows) ? rows : BASE_TASKS;
       $("task-filters").replaceChildren();
       $("status-filters").replaceChildren();
@@ -247,7 +251,7 @@
       LEDGER = Array.isArray(rows) ? rows : null;
       render();
     },
-    setEventsDb(rows) { EVDB = Array.isArray(rows) ? rows : null; render(); },
+    setEventsDb(rows) { homeSource("events", rows); EVDB = Array.isArray(rows) ? rows : null; render(); },
     setSysStatus(d) { SYS = d; if (S.view === "updates") { renderSystem(); renderToolbar(); } },
     setOnboarding(d) {
       const first = OB === null;
@@ -258,7 +262,7 @@
     },
     setPushStatus(d) { PUSHSTATUS = d; if (S.view === "updates") { renderWhosOn(); renderToolbar(); } },
     setSponsors(rows) { SPONSORS = Array.isArray(rows) ? rows : null; render(); },
-    setMeetings(rows) { MEETINGS = Array.isArray(rows) ? rows : null; if (S.view === "calendar") { renderMeetings(); renderCalendar(); } },
+    setMeetings(rows) { homeSource("meetings", rows); MEETINGS = Array.isArray(rows) ? rows : null; if (S.view === "calendar") { renderMeetings(); renderCalendar(); } else if (S.view === "me") render(); },
     setActivities(rows) { ACTS = Array.isArray(rows) ? rows : null; if (S.view === "tracker") renderImpact(); },
     setSales(rows) { SALES = Array.isArray(rows) ? rows : null; if (S.view === "money") renderSales(); },
     setOrders(rows) { ORDERS = Array.isArray(rows) ? rows : null; if (S.view === "money") renderSales(); },
@@ -269,6 +273,7 @@
       render();
     },
     setUpdates(rows) {
+      homeSource("updates", rows);
       LIVE_UPDATES = Array.isArray(rows) ? rows : null;
       DAYS = mergedDays();
       $("upd-filters").replaceChildren();
@@ -276,6 +281,13 @@
     },
     setSession(s) {
       manualOrderForms.clear();
+      if (!s || !SESSION || s.email !== SESSION.email) {
+        HOME_COLLAPSED.clear();
+        Object.keys(HOME_SOURCE).forEach(k => { HOME_SOURCE[k] = "waiting"; });
+        // Do not flash previous-account subscription snapshots during a session change.
+        TASKS = BASE_TASKS; DAYS = BASE_DAYS; LIVE_UPDATES = null;
+        EVDB = null; MEETINGS = null; SPONSORS = null; LEDGER = null;
+      }
       // a copy, so switching Admin mode off never changes what live.js subscribed to
       SESSION = s ? { ...s, _admin: s.admin === true, _sysadmin: s.sysadmin === true } : null;
       if (SESSION) applyAdminMode();
@@ -1745,81 +1757,257 @@
     ]));
   }
 
+  /* Home is a member's live overview, not a second data source. These
+     sections reuse the existing member-authorized collections, calendar
+     replacement rules and task permissions. No additional reads or writes. */
+  const HOME_UPDATE_AGE = 14;
+  const HOME_TIMELINE_LIMIT = 3;
+  function homeModel(me, isAdmin) {
+    const assigned = me ? TASKS.filter((t) => t.who === me) : [];
+    const assignedIds = new Set(assigned.map(t => t.id).filter(Boolean));
+    const soon = shiftDay(TODAY, 7);
+    const urgency = (t) => t.status === "late" || (t.due && t.due < TODAY) ? 0
+      : t.due && t.due <= shiftDay(TODAY, 1) ? 1 : t.status === "blocked" ? 2 : 3;
+    const jobs = assigned.filter((t) => t.status !== "done").sort((a, b) =>
+      urgency(a) - urgency(b) || (a.due || "9999").localeCompare(b.due || "9999") || String(a.title).localeCompare(String(b.title)));
+    const overdue = jobs.filter((t) => t.status === "late" || (t.due && t.due < TODAY));
+    const dueSoon = jobs.filter((t) => t.due && t.due >= TODAY && t.due <= soon);
+    const done = assigned.filter((t) => t.status === "done").length;
+    const counts = [
+      ["Done", done, "done"],
+      ["In progress", jobs.filter((t) => t.status === "doing").length, "doing"],
+      ["Blocked", jobs.filter((t) => t.status === "blocked").length, "blocked"]
+    ];
+    counts.push(["Not started / other", assigned.length - counts.reduce((n, x) => n + x[1], 0), "open"]);
+
+    // Public-to-members plan events and existing event records are team events;
+    // only meetings specifically assigned to this member or everyone are shown.
+    const seen = new Set();
+    const calendar = calEvents().filter((e) => e.date && fromIso(e.date) && e.date >= TODAY && e.state !== "past" && !e.task
+      && (!e.meeting || !e.meeting.people.length || (me && e.meeting.people.includes(me))))
+      .sort((a,b) => a.date.localeCompare(b.date) || Number(a.state === "target") - Number(b.state === "target")
+        || String(a.title).localeCompare(String(b.title)))
+      .filter((e) => {
+        const key = e.date + "|" + bare(e.title);
+        if (seen.has(key)) return false;
+        seen.add(key); return true;
+      });
+    const next = calendar.find((e) => e.state === "confirmed") || calendar[0] || null;
+    const upcoming = calendar.filter((e) => e.date <= soon).length;
+    const updates = DAYS.flatMap((day) => day.date && day.date >= shiftDay(TODAY, -HOME_UPDATE_AGE) && day.date <= TODAY
+      ? day.items.filter((i) => ((me && i.who === me) || i.who === "team" || i.key === true || assignedIds.has(i.ref))
+        && i.event !== "money" && i.kind !== "in" && i.kind !== "out" && typeof i.amount !== "number"
+        && typeof i.text === "string" && i.text.trim()).map((item) => ({ day, item })) : [])
+      .sort((a,b) => Number(b.item.key === true) - Number(a.item.key === true)
+        || b.day.date.localeCompare(a.day.date)
+        || Number(b.item.who === me) - Number(a.item.who === me)).slice(0, 5);
+    // Admin aggregates only; no additional private detail, raw chat, financial
+    // records, recipients, or privileged provider data appear on Home.
+    let team = null;
+    if (isAdmin) {
+      const open = TASKS.filter((t) => t.status !== "done");
+      team = { open: open.length, overdue: open.filter((t) => t.status === "late" || (t.due && t.due < TODAY)).length,
+        blocked: open.filter((t) => t.status === "blocked").length };
+    }
+    return { jobs, overdue, dueSoon, assigned, done, counts, calendar, next, upcoming, updates, team };
+  }
+
+  function homeOpenTasks(who, status = "live", task = null) {
+    S.person = who; S.status = status;
+    $("task-filters").replaceChildren(); $("status-filters").replaceChildren();
+    setView("tasks");
+    if (task) spotlight("task:" + (task.id || task.title));
+  }
+  function homeOpenCalendar(e) {
+    if (e && e.date) {
+      const date = fromIso(e.date);
+      if (date) { S.month = new Date(date.getFullYear(), date.getMonth(), 1); S.selected = e.date; }
+    }
+    setView("calendar");
+    if (e && e.date) spotlight("cal:" + e.date + "|" + e.title);
+  }
+  function homeOpenUpdates(row) {
+    S.updPerson = "all"; $("upd-filters").replaceChildren();
+    setView("updates");
+    if (row) spotlight(feedKey(row.day, row.item));
+  }
+  const homeIcon = (symbol) => el("span", { class: "home-icon", "aria-hidden": "true", text: symbol });
+  const homeLink = (text, label, fn) => el("button", { class: "home-link", type: "button", "aria-label": label, onclick: fn }, [
+    el("span", { text }), el("span", { class: "home-arrow", "aria-hidden": "true" })]);
+  function homeDate(iso) {
+    const d = fromIso(iso);
+    return d ? el("span", { class: "home-date", "aria-label": pretty(iso) }, [
+      el("span", { text: MON[d.getMonth()] }), el("b", { text: String(d.getDate()).padStart(2, "0") }),
+      el("small", { text: DOW[(d.getDay()+6)%7] })]) : null;
+  }
+  function homeSection(name, hint, action, children, extra) {
+    const key = (extra || name).toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    const content = el("div", { class: "home-panel-content", id: "home-panel-" + key }, children);
+    const toggle = el("button", { class: "home-collapse", type: "button", "aria-controls": content.id });
+    const showState = () => {
+      const hidden = HOME_COLLAPSED.has(key);
+      content.hidden = hidden;
+      toggle.textContent = hidden ? "Show" : "Hide";
+      toggle.setAttribute("aria-expanded", String(!hidden));
+      toggle.setAttribute("aria-label", (hidden ? "Show " : "Hide ") + name);
+    };
+    toggle.addEventListener("click", () => {
+      if (HOME_COLLAPSED.has(key)) HOME_COLLAPSED.delete(key); else HOME_COLLAPSED.add(key);
+      showState();
+    });
+    showState();
+    return el("section", { class: "home-panel" + (extra ? " " + extra : "") }, [
+      el("header", { class: "home-section-head" }, [el("div", {}, [el("h3", { text: name }), hint ? el("p", { text: hint }) : null]),
+        el("div", { class: "home-panel-actions" }, [action || null, toggle])]), content
+    ]);
+  }
+  function homeTask(t) {
+    const late = t.status === "late" || (t.due && t.due < TODAY);
+    const due = t.due ? (late ? "Was due " : "Due ") + relDay(t.due) : "No due date";
+    const kind = late ? "late" : t.status;
+    const pct = typeof t.progress === "number" && Number.isFinite(t.progress) ? Math.max(0, Math.min(100, t.progress)) : null;
+    const body = el("div", { class: "body" }, [
+      el("div", { class: "home-task-top" }, [
+        el("span", { class: "pill " + kind, text: late ? "overdue" : (STATUS[t.status]?.label || "open") }),
+        el("span", { class: "home-task-due", text: due })
+      ]),
+      el("div", { class: "tt", text: t.title }),
+      t.note ? el("div", { class: "note", text: t.note }) : null,
+      pct !== null ? el("div", { class: "home-progress", role: "progressbar", "aria-label": "Recorded progress for " + t.title,
+        "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": pct }, [
+        el("span", { class: "home-progress-trk" }, [el("i", { style: "width:" + pct + "%" })]),
+        el("b", { text: Math.round(pct) + "%" })]) : el("span", { class: "home-note", text: "No progress recorded" }),
+      homeLink("Details", "Open task in Tasks", () => homeOpenTasks(t.who, "live", t))
+    ]);
+    // The historical base data is only a fallback; no live write controls
+    // are shown until the task subscription has verifiably delivered rows.
+    if (HOME_SOURCE.tasks === "available" && canEdit(t)) body.appendChild(taskActions(t));
+    return el("article", { class: "card task home-task s-" + kind }, [body]);
+  }
+  function homeEvent(e, featured = false) {
+    const isMeeting = !!e.meeting;
+    const type = e.state === "target" ? "Target · not locked" : e.state === "confirmed" ? "Confirmed" : "Calendar entry";
+    const linked = e.ev && Array.isArray(e.ev.jobs) && e.ev.jobs.some((id) => TASKS.some((t) => t.id === id && t.who === SESSION.personKey));
+    return el("article", { class: featured ? "home-next" : "home-event" }, [
+      homeDate(e.date),
+      el("div", { class: "home-event-body" }, [
+        el("div", { class: "home-event-meta" }, [el("span", { class: "home-tag " + (e.state === "confirmed" ? "confirmed" : "target"), text: type }),
+          el("span", { class: "home-event-scope", text: isMeeting ? "Your meeting" : linked ? "Linked to your tasks" : "Team event" })]),
+        el(featured ? "h4" : "h5", { text: e.title }),
+        e.sub && !isMeeting ? el("p", { text: e.sub }) : null,
+        el("div", { class: "home-event-end" }, [el("span", { text: relDay(e.date) }),
+          homeLink("Calendar", "Open event in calendar", () => homeOpenCalendar(e))])
+      ])
+    ]);
+  }
+  function homeUpdate(row, me) {
+    const {day, item} = row;
+    const name = item.who === me ? "You" : (PEOPLE[item.who]?.name || "Team");
+    const plain = item.text.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+    const excerpt = plain.length > 200 ? plain.slice(0, 197).trimEnd() + "…" : plain;
+    return el("article", { class: "home-update" }, [
+      avatar(item.who),
+      el("div", { class: "home-update-body" }, [
+        el("div", { class: "home-update-meta" }, [el("b", { text: name }), el("time", { datetime: day.date, text: pretty(day.date) }),
+          item.key ? el("span", { class: "home-update-key", text: "Priority" }) : null]),
+        el("p", { text: excerpt }),
+        homeLink("Read update", "Open update in Updates", () => homeOpenUpdates(row))])
+    ]);
+  }
   function renderMe() {
     const box = $("me");
     if (!box || !SESSION) return;
     const me = SESSION.personKey, p = PEOPLE[me] || { name: SESSION.name };
-    const sec = (title, sub, kids) => el("section", { class: "me-sec" }, [
-      el("h3", { class: "me-h" }, [document.createTextNode(title + " "), sub ? el("span", { text: sub }) : null])].concat(kids));
-
-    // points
-    const pt = pointsTable();
-    const mine = pt.rows.find((r) => r.key === me);
+    const model = homeModel(me, SESSION.admin === true);
+    const pt = pointsTable(), mine = pt.rows.find((r) => r.key === me);
     const rank = mine ? pt.rows.filter((r) => r.total > mine.total).length + 1 : null;
-    const officer = pt.officers.includes(me);
-
-    // jobs
-    const jobs = TASKS.filter((t) => t.who === me && t.status !== "done")
-      .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"));
-    const jobCards = jobs.map((t) => {
-      const late = t.due && t.due < TODAY;
-      const body = el("div", { class: "body" }, [
-        el("div", { class: "tt", text: t.title }),
-        t.note ? el("div", { class: "note", text: t.note }) : null,
-        el("div", { class: "meta" }, [el("span", { class: "pill " + (late ? "late" : t.status), text: late ? "overdue" : STATUS[t.status].label }),
-          t.due ? el("span", { class: "pill due", text: (late ? "was due " : "due ") + relDay(t.due) }) : el("span", { class: "pill due", text: "no date" })])
-      ]);
-      if (canEdit(t)) body.appendChild(taskActions(t));
-      return el("article", { class: "card task s-" + (late ? "late" : t.status) }, [body]);
-    });
-
-    // money
+    const pct = model.assigned.length ? Math.round(model.done / model.assigned.length * 100) : null;
+    const need = me ? meNeeds().length : 0;
+    const saved = HOME_SOURCE.tasks !== "available";
+    const taskSource = saved ? HOME_SOURCE.tasks === "unavailable" ? "Saved task snapshot" : "Waiting for live tasks" : "Task list loaded";
+    const updatesSource = HOME_SOURCE.updates === "available" ? "Past 14 days · priority, team and your activity" : HOME_SOURCE.updates === "unavailable" ? "Archive only · live feed unavailable" : "Waiting for live updates";
+    const calSource = HOME_SOURCE.events === "available" && HOME_SOURCE.meetings === "available" ? "Team events and your meetings" : "Calendar snapshot · waiting for live events or meetings";
+    const urgentText = need ? need + " thing" + (need === 1 ? "" : "s") + " need" + (need === 1 ? "s" : "") + " your attention" : "Nothing urgent in the loaded lists";
+    const metrics = [
+      ["Open tasks", model.jobs.length, "▤", saved ? "Saved snapshot" : "Assigned to you", "", () => homeOpenTasks(me)],
+      ["Overdue", model.overdue.length, "◷", model.dueSoon.length + " due in 7 days", model.overdue.length ? "urgent" : "", () => homeOpenTasks(me)],
+      ["Calendar", model.upcoming, "▦", "Events & meetings in 7 days", "", () => homeOpenCalendar(model.calendar[0])]
+    ];
+    const next = model.next;
     const owed = (LEDGER || []).filter((m) => m.kind === "out" && m.owed && !m.repaid && m.paidBy === me);
     const unsynced = (LEDGER || []).filter((m) => m.createdBy === SESSION.email && m.status === "new");
-    const moneyRows = owed.map((m) => el("li", {}, [el("b", { text: fmtVnd(m.amount) }), document.createTextNode(" \u00b7 " + m.description + (m.date ? " \u00b7 " + pretty(m.date) : ""))]));
-
-    // sponsors I chase
+    const moneyRows = owed.map((m) => el("li", {}, [el("b", { text: fmtVnd(m.amount) }), document.createTextNode(" · " + m.description + (m.date ? " · " + pretty(m.date) : ""))]));
     const sps = (SPONSORS || []).filter((x) => x.owner === me && !["agreed", "no"].includes(x.stage))
-      .sort((a, b) => (a.next || "9").localeCompare(b.next || "9"));
-    // meetings
+      .sort((a,b) => (a.next || "9").localeCompare(b.next || "9"));
     const actions = [];
-    (MEETINGS || []).forEach((m) => m.decisions.forEach((d) => { if (d.who === me && !d.taskId) actions.push({ m, d }); }));
-    const nextMeets = (MEETINGS || []).filter((m) => m.date >= TODAY && (!m.people.length || m.people.includes(me))).sort((a, b) => a.date.localeCompare(b.date));
-
-    const need = meNeeds().length;
+    (MEETINGS || []).forEach((m) => m.decisions.forEach((d) => { if (d.who === me && !d.taskId) actions.push({m,d}); }));
+    const taskStack = model.jobs.length ? el("div", { class: "tasklist home-tasklist" }, model.jobs.map(homeTask))
+      : el("p", { class: "home-empty", text: saved ? "No open tasks in the loaded snapshot. Live tasks have not loaded." : "You’re all caught up. No open tasks assigned to you." });
+    const team = model.team;
     box.replaceChildren(
       welcomeCard(),
-      el("div", { class: "me-head" }, [
-        avatar(me, true),
-        el("div", { class: "me-id" }, [el("h2", { class: "sec", text: "Hi " + p.name }),
-          el("span", { class: "an-sub", text: (p.role || "") + (SESSION.admin ? " \u00b7 admin" : "") })]),
-        el("div", { class: "me-pts" }, [
-          el("span", { class: "im-n", text: mine ? (mine.total > 0 ? "+" : "") + mine.total : "0" }),
-          el("span", { class: "im-k", text: "points" + (rank ? " \u00b7 #" + rank + " of " + pt.rows.length : "") + (mine ? " \u00b7 " + (mine.week > 0 ? "+" : "") + mine.week + " this week" : "") })
+      el("section", { class: "home-hero" }, [
+        el("div", { class: "home-hero-main" }, [
+          el("div", { class: "home-kicker" }, [el("span", { class: "home-kicker-mark", "aria-hidden": "true", text: "✳︎" }), el("span", { text: pretty(TODAY) + " · Your workspace" })]),
+          el("div", { class: "home-greeting" }, [avatar(me, true), el("div", {}, [el("h2", { text: "Hi, " + p.name + "." }),
+            el("p", { text: (p.role || SESSION.role || "Chạm member") + (SESSION.admin ? " · Admin mode" : "") })])]),
+          el("div", { class: "home-focus" + (need ? " hot" : "") }, [homeIcon(need ? "!" : "✓"), el("span", { text: urgentText + (saved ? " · snapshot" : "") })]),
+          el("div", { class: "home-points" }, [el("b", { text: mine ? (mine.total > 0 ? "+" : "") + mine.total : "0" }),
+            el("span", { text: "points" + (rank ? " · #" + rank + " of " + pt.rows.length : "") + (mine ? " · " + (mine.week > 0 ? "+" : "") + mine.week + " this week" : "") }),
+            homeLink("Tracker", "Open Tracker", () => setView("tracker"))])
+        ]),
+        el("div", { class: "home-hero-chart" }, [
+          el("div", { class: "home-ring", style: "--home-pct:" + (pct ?? 0) + "%", role: "img",
+            "aria-label": model.done + " of " + model.assigned.length + " recorded assigned tasks completed" }, [el("div", {}, [el("b", { text: pct === null ? "—" : pct + "%" }), el("span", { text: "complete" })])]),
+          el("div", { class: "home-ring-caption" }, [el("b", { text: model.done + " of " + model.assigned.length + " recorded jobs done" }),
+            el("span", { text: taskSource })])
         ])
       ]),
-      el("p", { class: "me-need" + (need ? " hot" : "") }, [document.createTextNode(need
-        ? (need === 1 ? "1 thing needs" : need + " things need") + " you soon \u2014 at the top of the lists below."
-        : "Nothing urgent. Nice.")]),
-      el("div", { id: "me-jobs" }, [sec("My jobs", jobs.length ? String(jobs.length) + " open" : "", jobCards.length ? [el("div", { class: "tasklist" }, jobCards)]
-        : [el("p", { class: "viz-none", text: "No open jobs. Ask Bach or Thy for one, or take one from the chat." })])]),
-      actions.length ? sec("From meetings", "not on the jobs list yet", [el("ul", { class: "me-list" }, actions.map(({ m, d }) =>
-        el("li", {}, [el("b", { text: d.text }), document.createTextNode(" \u00b7 " + pretty(m.date) + " meeting" + (d.due ? " \u00b7 by " + relDay(d.due) : ""))])))]) : null,
-      sec("Money", owed.length ? "owed to you: " + fmtVnd(owed.reduce((n, m) => n + m.amount, 0)) : "", [
-        owed.length ? el("ul", { class: "me-list" }, moneyRows) : el("p", { class: "viz-none", text: "Ch\u1ea1m doesn\u2019t owe you anything right now." }),
-        unsynced.length ? el("p", { class: "an-sub", text: unsynced.length + " line" + (unsynced.length === 1 ? "" : "s") + " you logged " + (unsynced.length === 1 ? "is" : "are") + " waiting to go into the finance sheet (that\u2019s automatic)." }) : null
+      el("div", { class: "home-metrics", "aria-label": "Your priorities" }, metrics.map(([label, number, icon, detail, tone, go]) =>
+        el("button", { class: "home-metric" + (tone ? " " + tone : ""), type: "button", onclick: go }, [
+          el("span", { class: "home-metric-head" }, [homeIcon(icon), el("span", { class: "home-arrow home-metric-arrow", "aria-hidden": "true" })]),
+          el("strong", { text: String(number) }), el("span", { class: "home-metric-label", text: label }), el("small", { text: detail })]))),
+      team ? el("section", { class: "home-team" }, [
+        el("div", { class: "home-team-title" }, [homeIcon("◉"), el("div", {}, [el("h3", { text: "Team pulse" }), el("p", { text: "Admin overview · " + taskSource })])]),
+        el("div", { class: "home-team-counts" }, [["Open", team.open], ["Overdue", team.overdue], ["Blocked", team.blocked]].map(([label,n]) => el("div", {}, [el("b", { text: String(n) }), el("span", { text: label })]))),
+        homeLink("Team tasks", "Open all team tasks", () => homeOpenTasks("all"))
+      ]) : null,
+      el("div", { class: "home-columns" }, [
+        el("div", { class: "home-column home-primary" }, [
+          el("div", { id: "me-jobs" }, [homeSection("My to-do list", taskSource + " · urgent first", homeLink("All my tasks", "Open all my tasks", () => homeOpenTasks(me)), [
+            model.assigned.length ? el("div", { class: "home-task-chart", "aria-label": "Recorded task status breakdown" }, [
+              el("div", { class: "home-stacked", "aria-hidden": "true" }, model.counts.filter((x) => x[1]).map(([,n,k]) => el("span", { class: k, style: "width:" + (n / model.assigned.length * 100) + "%" }))),
+              el("div", { class: "home-legend" }, model.counts.map(([label,n,k]) => el("span", {}, [el("i", { class: k, "aria-hidden": "true" }), el("b", { text: String(n) }), document.createTextNode(" " + label)])))]) : null,
+            taskStack
+          ], "home-tasks")]),
+          actions.length ? homeSection("Meeting action items", "Yours, not added to Tasks yet", homeLink("Meetings", "Open calendar and meetings", () => homeOpenCalendar()), [
+            el("ul", { class: "me-list" }, actions.map(({m,d}) => el("li", {}, [el("b", { text: d.text }), document.createTextNode(" · " + pretty(m.date) + (d.due ? " · by " + relDay(d.due) : ""))])))
+          ]) : null
+        ]),
+        el("aside", { class: "home-column home-secondary" }, [
+          homeSection("Coming up", calSource, homeLink("Calendar", "Open calendar", () => homeOpenCalendar()), [
+            next ? el("div", { class: "home-next-wrap" }, [el("div", { class: "home-next-label", text: HOME_SOURCE.events !== "available" || HOME_SOURCE.meetings !== "available" ? "NEXT RECORDED DATE" : next.state === "confirmed" ? "NEXT CONFIRMED" : "NEXT PLANNED" }), homeEvent(next, true)])
+              : el("p", { class: "home-empty", text: HOME_SOURCE.events === "available" && HOME_SOURCE.meetings === "available" ? "Nothing upcoming on your calendar." : "No upcoming entries in the loaded calendar snapshot." }),
+            el("div", { class: "home-event-list" }, model.calendar.filter((e) => e !== next).slice(0, HOME_TIMELINE_LIMIT).map((e) => homeEvent(e)))
+          ], "home-events"),
+          homeSection("Important updates", updatesSource, homeLink("All updates", "Open all updates", () => homeOpenUpdates()), [
+            model.updates.length ? el("div", { class: "home-update-list" }, model.updates.map((row) => homeUpdate(row, me)))
+              : el("p", { class: "home-empty", text: HOME_SOURCE.updates === "available" ? "No matching updates in the last 14 days. See the complete feed for older items." : "No recent matching entries in the archive; the live feed has not loaded." })
+          ], "home-updates")
+        ])
       ]),
-      sps.length ? sec("Sponsors you\u2019re chasing", String(sps.length), [el("ul", { class: "me-list" }, sps.map((x) => {
-        const late = x.next && x.next <= TODAY;
-        return el("li", { class: late ? "late" : "" }, [el("b", { text: x.name }), document.createTextNode(" \u00b7 " + (x.next ? (late ? "follow up now (" + relDay(x.next) + ")" : "follow up " + relDay(x.next)) : "no follow-up date") + " \u00b7 " + (STAGES_SP.find(([k]) => k === x.stage) || ["", x.stage])[1])]);
-      }))]) : null,
-      nextMeets.length ? sec("Coming up", "", [el("ul", { class: "me-list" }, nextMeets.slice(0, 4).map((m) =>
-        el("li", {}, [el("b", { text: m.title }), document.createTextNode(" \u00b7 " + relDay(m.date))])))]) : null,
-      sec("This device", "", [el("p", { class: "an-sub", text: pushState === "on" ? "Notifications are on here. Use \u201cSend me a test\u201d in the green bar at the top to check."
-        : "Notifications are off on this device \u2014 turn them on in the bar at the top so you hear about new jobs and nudges." })])
+      el("div", { class: "home-lower" }, [
+        homeSection("Money", owed.length ? "Owed to you: " + fmtVnd(owed.reduce((n,m) => n + m.amount,0)) : "Your own records", homeLink("Money", "Open Money", () => setView("money")), [
+          owed.length ? el("ul", { class: "me-list" }, moneyRows) : el("p", { class: "home-empty", text: LEDGER ? "Chạm doesn’t owe you anything right now." : "Waiting for your money records." }),
+          unsynced.length ? el("p", { class: "an-sub", text: unsynced.length + " line" + (unsynced.length === 1 ? "" : "s") + " you logged " + (unsynced.length === 1 ? "is" : "are") + " waiting to go into the finance sheet." }) : null
+        ]),
+        sps.length ? homeSection("Sponsors you’re chasing", "Assigned follow-ups", homeLink("Sponsors", "Open Sponsors", () => setView("sponsors")), [
+          el("ul", { class: "me-list" }, sps.map((x) => el("li", {}, [el("b", { text: x.name }), document.createTextNode(" · " + (x.next ? "Follow up " + relDay(x.next) : "No follow-up date") + " · " + (STAGES_SP.find(([k]) => k === x.stage) || ["",x.stage])[1])])) )
+        ]) : null,
+        homeSection("This device", "Notifications", null, [el("p", { class: "home-empty", text: pushState === "on" ? "Notifications are on here. Use Send me a test in the notification bar to check." : "Use Turn on in the notification bar above to hear about your jobs and nudges." })])
+      ])
     );
   }
-
   /* ------------------------------------------------------------------ *
    * The Updates toolbar: one row of buttons, and only the tool you tap
    * opens underneath. Members get "Post an update"; admins also get
@@ -2537,6 +2725,7 @@
      each re-render so a live update doesn't wipe what's being typed. */
   let TASK_FORM = null;                 // { id, node }
   function openEditor(t, noteOnly) {
+    if (S.view === "me") homeOpenTasks(t.who, t.status === "done" ? "all" : "live", t);
     TASK_FORM = TASK_FORM && TASK_FORM.id === t.id ? null
       : { id: t.id, node: taskForm(t, () => { TASK_FORM = null; renderTasks(); }, noteOnly) };
     renderTasks();
