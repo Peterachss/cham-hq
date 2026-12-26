@@ -2114,3 +2114,23 @@ input[type="file"]::file-selector-button:hover { border-color: var(--jade); back
 #operations-content .op-reminder-copy strong { font-size: 12px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 #operations-content .op-reminder-row .act { flex-shrink: 0; font-size: 11px; }
 @media (max-width: 800px) { #operations-content .op-reminder-card { order: 2; } }
+
+/* Native calendar event records — compact read-only details, no new feed. */
+.ev-records{margin-top:9px;border-top:1px solid var(--line,#ddd);padding-top:7px;overflow-wrap:anywhere}
+.ev-records>summary{cursor:pointer;font-size:12px;line-height:1.5;color:inherit}
+.ev-records>summary b{font-weight:600}
+.ev-records-read{margin-left:8px;font-size:11px;color:var(--muted,#777);font-weight:400}
+.ev-records-body{display:grid;gap:8px;margin-top:7px}
+.ev-record-group{border:1px solid var(--line,#ddd);border-radius:7px;padding:8px;min-width:0}
+.ev-record-head{display:flex;gap:6px;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px}
+.ev-record-head b{font-weight:600}
+.ev-record-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:6px 0;background:none;border:0;border-top:1px solid var(--line,#ddd);font:inherit;color:inherit;cursor:pointer}
+.ev-record-row:hover .ev-record-label b,.ev-record-row:focus-visible .ev-record-label b{text-decoration:underline}
+.ev-record-label{display:grid;gap:2px;min-width:0;font-size:12px}
+.ev-record-label b{font-weight:500;overflow-wrap:anywhere}
+.ev-record-label span,.ev-records-note{font-size:11px;color:var(--muted,#777);line-height:1.45}
+.ev-records-note{margin:4px 0}
+.ev-record-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:6px;margin:6px 0}
+.ev-record-metrics>div{display:grid;gap:2px;font-size:11px}
+.ev-record-metrics>div span{color:var(--muted,#777)}
+.ev-record-metrics>div b{font-size:14px;font-weight:600;overflow-wrap:anywhere}

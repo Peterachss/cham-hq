@@ -317,6 +317,7 @@ if (!CONFIGURED) {
   /* ----- auth state ------------------------------------------------ */
   onAuthStateChanged(auth, async (user) => {
     activeOperationsSession = null;
+    window.ChamHQ?.clearEventRecordsSession?.();
     operationsTasks = [];
     operationsTasksReady = false;
     operationsTasksCached = false;
@@ -413,6 +414,7 @@ if (!CONFIGURED) {
     // Live tasks
     unsubTasks = onSnapshot(collection(db, "tasks"), {includeMetadataChanges:true},
       (qs) => {
+        if (activeOperationsSession !== session || auth.currentUser !== user) return;
         const rows = [];
         qs.forEach((d) => {
           const t = d.data();
@@ -441,6 +443,7 @@ if (!CONFIGURED) {
         }
       },
       (err) => {
+        if (activeOperationsSession !== session || auth.currentUser !== user) return;
         console.error("Chạm HQ: lost the task feed", err);
         window.ChamHQ.setTasks(null);
         if (activeOperationsSession === session && auth.currentUser === user) {
@@ -485,8 +488,9 @@ if (!CONFIGURED) {
     if (want.merch) startMerch();
 
     // Money in and out. Everyone can log; Thuan and the admins keep it tidy.
-    unsubMoney = onSnapshot(collection(db, "expenses"),
+    unsubMoney = onSnapshot(collection(db, "expenses"), {includeMetadataChanges:true},
       (qs) => {
+        if (activeOperationsSession !== session || auth.currentUser !== user) return;
         const rows = [];
         qs.forEach((d) => {
           const v = d.data();
@@ -509,16 +513,17 @@ if (!CONFIGURED) {
             sheetSyncedAt: v.sheetSyncedAt ? true : false
           });
         });
-        window.ChamHQ.setMoney(rows);
+        window.ChamHQ.setMoney(rows, qs.metadata?.fromCache === false && qs.metadata?.hasPendingWrites === false);
       },
-      (err) => {
+      (err) => { if (activeOperationsSession !== session || auth.currentUser !== user) return;
         console.error("Chạm HQ: lost the money log", err);
         window.ChamHQ.setMoney(null);
       });
 
     // pre-order sales and the orders people have placed
-    unsubSales = onSnapshot(collection(db, "sales"),
+    unsubSales = onSnapshot(collection(db, "sales"), {includeMetadataChanges:true},
       (qs) => {
+        if (activeOperationsSession !== session || auth.currentUser !== user) return;
         const rows = [];
         qs.forEach((d) => {
           const v = d.data();
@@ -527,11 +532,12 @@ if (!CONFIGURED) {
             logged: typeof v.logged === "number" ? v.logged : 0,
             stock: v.stock && typeof v.stock === "object" ? v.stock : {} });
         });
-        window.ChamHQ.setSales(rows);
+        window.ChamHQ.setSales(rows, qs.metadata?.fromCache === false && qs.metadata?.hasPendingWrites === false);
       },
-      (err) => { console.error("Chạm HQ: lost the sales", err); window.ChamHQ.setSales(null); });
-    unsubOrders = onSnapshot(collection(db, "orders"),
+      (err) => { if (activeOperationsSession !== session || auth.currentUser !== user) return; console.error("Chạm HQ: lost the sales", err); window.ChamHQ.setSales(null); });
+    unsubOrders = onSnapshot(collection(db, "orders"), {includeMetadataChanges:true},
       (qs) => {
+        if (activeOperationsSession !== session || auth.currentUser !== user) return;
         const rows = [];
         qs.forEach((d) => {
           const v = d.data();
@@ -540,9 +546,9 @@ if (!CONFIGURED) {
             code: v.code || "", paid: v.paid === true, pickedUp: v.pickedUp === true,
             at: v.createdAt && v.createdAt.toDate ? v.createdAt.toDate() : new Date() });
         });
-        window.ChamHQ.setOrders(rows);
+        window.ChamHQ.setOrders(rows, qs.metadata?.fromCache === false && qs.metadata?.hasPendingWrites === false);
       },
-      (err) => { console.error("Chạm HQ: lost the orders", err); window.ChamHQ.setOrders(null); });
+      (err) => { if (activeOperationsSession !== session || auth.currentUser !== user) return; console.error("Chạm HQ: lost the orders", err); window.ChamHQ.setOrders(null); });
 
     // what Chạm has done, and the evidence for it
     unsubActs = onSnapshot(collection(db, "activities"),
@@ -572,8 +578,9 @@ if (!CONFIGURED) {
       },
       (err) => { console.error("Chạm HQ: lost the sponsors", err); window.ChamHQ.setSponsors(null); });
     // events for the countdown card
-    unsubEvents = onSnapshot(collection(db, "events"),
+    unsubEvents = onSnapshot(collection(db, "events"), {includeMetadataChanges:true},
       (qs) => {
+        if (activeOperationsSession !== session || auth.currentUser !== user) return;
         const rows = [];
         qs.forEach((d) => {
           const v = d.data();
@@ -582,9 +589,9 @@ if (!CONFIGURED) {
             sub: typeof v.sub === "string" ? v.sub : "",
             jobs: Array.isArray(v.jobs) ? v.jobs : null, line: v.line || "" });
         });
-        window.ChamHQ.setEventsDb(rows);
+        window.ChamHQ.setEventsDb(rows, qs.metadata?.fromCache === false && qs.metadata?.hasPendingWrites === false);
       },
-      () => window.ChamHQ.setEventsDb(null));
+      () => { if (activeOperationsSession === session && auth.currentUser === user) window.ChamHQ.setEventsDb(null); });
 
     // quick polls: the last ten, and the votes in just those
     unsubPolls = onSnapshot(query(collection(db, "polls"), orderBy("createdAt", "desc"), limit(10)),

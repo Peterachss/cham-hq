@@ -199,6 +199,18 @@
   let SESSION = null;
   let LIVE_UPDATES = null;
   const HOME_COLLAPSED = new Set();
+  const EVENT_RECORDS_OPEN = new Set();
+  let EVENT_RECORDS_SESSION = false;
+  const EVENT_RECORDS_SERVER = {events:false,money:false,sales:false,orders:false};
+  const eventRecordsSource = (key, rows, server) => {
+    EVENT_RECORDS_SERVER[key] = EVENT_RECORDS_SESSION && Array.isArray(rows) && server === true;
+  };
+  function clearEventRecordsSession() {
+    EVENT_RECORDS_SESSION = false;
+    EVENT_RECORDS_OPEN.clear();
+    Object.keys(EVENT_RECORDS_SERVER).forEach(key=>{ EVENT_RECORDS_SERVER[key] = false; });
+    document.querySelectorAll(".ev-records").forEach(node=>node.remove());
+  }
   const HOME_SOURCE = { tasks: "waiting", updates: "waiting", events: "waiting", meetings: "waiting" };
   const homeSource = (key, rows) => { HOME_SOURCE[key] = Array.isArray(rows) ? "available" : "unavailable"; };
   let PHOTOS = null;
@@ -247,11 +259,12 @@
       DRAFTS = Array.isArray(rows) ? rows : null;
       if (S.view === "updates") renderDrafts();
     },
-    setMoney(rows) {
+    setMoney(rows, server) {
+      eventRecordsSource("money",rows,server);
       LEDGER = Array.isArray(rows) ? rows : null;
       render();
     },
-    setEventsDb(rows) { homeSource("events", rows); EVDB = Array.isArray(rows) ? rows : null; render(); },
+    setEventsDb(rows, server) { eventRecordsSource("events",rows,server); homeSource("events", rows); EVDB = Array.isArray(rows) ? rows : null; render(); },
     setSysStatus(d) { SYS = d; if (S.view === "updates") { renderSystem(); renderToolbar(); } },
     setOnboarding(d) {
       const first = OB === null;
@@ -264,8 +277,8 @@
     setSponsors(rows) { SPONSORS = Array.isArray(rows) ? rows : null; render(); },
     setMeetings(rows) { homeSource("meetings", rows); MEETINGS = Array.isArray(rows) ? rows : null; if (S.view === "calendar") { renderMeetings(); renderCalendar(); } else if (S.view === "me") render(); },
     setActivities(rows) { ACTS = Array.isArray(rows) ? rows : null; if (S.view === "tracker") renderImpact(); },
-    setSales(rows) { SALES = Array.isArray(rows) ? rows : null; if (S.view === "money") renderSales(); },
-    setOrders(rows) { ORDERS = Array.isArray(rows) ? rows : null; if (S.view === "money") renderSales(); },
+    setSales(rows, server) { eventRecordsSource("sales",rows,server); SALES = Array.isArray(rows) ? rows : null; if (S.view === "money") renderSales(); else if (S.view === "calendar") renderCalendar(); },
+    setOrders(rows, server) { eventRecordsSource("orders",rows,server); ORDERS = Array.isArray(rows) ? rows : null; if (S.view === "money") renderSales(); else if (S.view === "calendar") renderCalendar(); },
     setMerch(rows) { MERCH = Array.isArray(rows) ? rows : null; render(); },
     setPhotos(rows) {
       PHOTOS = Array.isArray(rows) ? rows : null;
@@ -281,16 +294,18 @@
     },
     setSession(s) {
       manualOrderForms.clear();
+      clearEventRecordsSession();
       if (!s || !SESSION || s.email !== SESSION.email) {
         HOME_COLLAPSED.clear();
         Object.keys(HOME_SOURCE).forEach(k => { HOME_SOURCE[k] = "waiting"; });
         // Do not flash previous-account subscription snapshots during a session change.
         TASKS = BASE_TASKS; DAYS = BASE_DAYS; LIVE_UPDATES = null;
-        EVDB = null; MEETINGS = null; SPONSORS = null; LEDGER = null;
+        EVDB = null; MEETINGS = null; SPONSORS = null; LEDGER = null; SALES = null; ORDERS = null;
       }
       // a copy, so switching Admin mode off never changes what live.js subscribed to
       SESSION = s ? { ...s, _admin: s.admin === true, _sysadmin: s.sysadmin === true } : null;
       if (SESSION) applyAdminMode();
+      EVENT_RECORDS_SESSION = Boolean(SESSION);
       pushState = null; pushSavedThisSession = false;
       if (!s) closeMoneySheet();
       resetPanels();
@@ -299,9 +314,10 @@
     },
     /* Admin mode: an admin can switch their admin tools off and see the
        site exactly as a member does. Remembered on this device. */
+    clearEventRecordsSession,
     adminModeOn: () => ADMIN_ON,
     toggleAdminMode() {
-      ADMIN_ON = !ADMIN_ON;
+      ADMIN_ON = !ADMIN_ON; EVENT_RECORDS_OPEN.clear();
       try { localStorage.setItem("cham-admin-mode", ADMIN_ON ? "on" : "off"); } catch (e) {}
       if (SESSION) applyAdminMode();
       resetPanels();
@@ -2287,6 +2303,77 @@
     }
   }
 
+  /* Read-only event details use only already-received native data. A task ID in
+   * event.jobs is an explicit relationship. Budget lines and same-name/date sales
+   * are candidate matches, never new relations or financial attribution. */
+  function calendarEventRecords(event) {
+    if (!SESSION || !EVENT_RECORDS_SESSION || !event || !evShown(event)) return null;
+    const build = () => {
+      const isAdmin = SESSION.admin === true;
+      const canFinance = isAdmin || (SESSION.finance === true && !SESSION._admin);
+      const taskReady = HOME_SOURCE.tasks === "available";
+      const ids = new Set(Array.isArray(event.jobs) ? event.jobs : []);
+      const explicit = taskReady ? TASKS.filter(t => ids.has(t.id) && (isAdmin || t.who === SESSION.personKey)) : [];
+      explicit.sort((a,b) => (a.status === "done") - (b.status === "done") || (a.due || "9999").localeCompare(b.due || "9999"));
+      const taskRows = !taskReady ? [el("p",{class:"ev-records-note",text:"Task feed not available."})] :
+        explicit.length ? explicit.map(t => el("button",{type:"button",class:"ev-record-row",onclick:()=>homeOpenTasks(t.who,t.status==="done"?"all":"live",t)},[
+          el("div",{class:"ev-record-label"},[el("b",{text:t.title}),el("span",{text:t.due?pretty(t.due):"No due date"})]),
+          el("span",{class:"pill "+(t.status==="done"?"done":(t.due && t.due<TODAY)?"late":t.status),text:t.status==="done"?"Complete":(t.due&&t.due<TODAY)?"Overdue":(STATUS[t.status]?.label||"Open")})
+        ])) : [el("p",{class:"ev-records-note",text:isAdmin?"No linked tasks in the loaded event.":"No tasks linked to you in this event."})];
+      const rows = [el("section",{class:"ev-record-group"},[
+        el("div",{class:"ev-record-head"},[el("b",{text:isAdmin?"Linked Tasks":"My Linked Tasks"}),taskReady?el("span",{class:"pill due",text:String(explicit.length)}):null]),...taskRows
+      ])];
+      if (canFinance) {
+        const norm = value=>typeof value==="string"?value.trim().toLowerCase():"";
+        const line = norm(event.line);
+        // Existing queries can be served from cache. Refuse finance summaries until
+        // this signed-in session has received fresh server snapshots of the feeds.
+        const moneyReady = EVENT_RECORDS_SERVER.events && EVENT_RECORDS_SERVER.money;
+        const salesReady = EVENT_RECORDS_SERVER.events && EVENT_RECORDS_SERVER.sales;
+        const financeRows = line && moneyReady && LEDGER ? LEDGER.filter(m=>norm(m.budgetLine)===line):[];
+        const validAmounts = financeRows.filter(m=>typeof m.amount==="number"&&Number.isFinite(m.amount)&&m.amount>0);
+        const sales = salesReady && SALES && event.date ? SALES.filter(x=>norm(x.name)===norm(event.name)&&x.date===event.date):[];
+        // Check all loaded event records, including hidden rows. Never render
+        // hidden identities or explain which rows caused a match to be uncertain.
+        const sharedSaleMatch = (EVDB||[]).some(e=>e.id!==event.id&&norm(e.name)===norm(event.name)&&e.date===event.date);
+        const possibleSale = isAdmin && sales.length===1 && !sharedSaleMatch &&
+          typeof sales[0].id==="string" && sales[0].id ? sales[0]:null;
+        const matchedOrders = possibleSale && EVENT_RECORDS_SERVER.orders && ORDERS
+          ? ORDERS.filter(o=>typeof o.sale==="string"&&o.sale===possibleSale.id).length:null;
+        const budgetDetails = !line ? "No budget line set for this event." : !moneyReady ? "Waiting for current event and Money feeds." :
+          financeRows.length ? financeRows.length+" matching record"+(financeRows.length===1?"":"s")+
+          " ("+validAmounts.length+" with valid positive amounts). These are label matches, not confirmed event costs. No totals attributed here." :
+          "No records with this budget line in the loaded ledger.";
+        const saleDetails = !salesReady ? "Waiting for current event and sales feeds." : !event.date ? "No event date to match." :
+          sales.length===0 ? "No sale with the same name and date." :
+          !possibleSale ? sales.length+" candidate sale"+(sales.length===1?"":"s")+". No order count attributed here." :
+          "Same name and date match only. Sale is "+(possibleSale.open?"open":"closed")+".";
+        const moneyButton = el("button",{class:"act ghost",type:"button",text:"Open Money",onclick:()=>setView("money")});
+        rows.push(el("section",{class:"ev-record-group"},[
+          el("div",{class:"ev-record-head"},[el("b",{text:"Budget Line Matches"}),el("span",{class:"pill due",text:"Not linked"})]),
+          line?el("p",{class:"ev-records-note",text:"Budget line: "+event.line}):null,
+          el("p",{class:"ev-records-note",text:budgetDetails})
+        ]),el("section",{class:"ev-record-group"},[
+          el("div",{class:"ev-record-head"},[el("b",{text:"Possible Sale"}),el("span",{class:"pill due",text:"Not linked"})]),
+          el("p",{class:"ev-records-note",text:saleDetails}),
+          possibleSale?el("div",{class:"ev-record-metrics"},[
+            el("div",{},[el("span",{text:"Loaded orders for matched sale"}),el("b",{text:matchedOrders===null?"Unavailable":String(matchedOrders)})])
+          ]):null,
+          moneyButton
+        ]));
+      }
+      return rows;
+    };
+    const key=event.id, opened=EVENT_RECORDS_OPEN.has(key);
+    const body=el("div",{class:"ev-records-body"},opened?build():[]);
+    const details=el("details",{class:"ev-records",open:opened},[
+      el("summary",{},[el("b",{text:"Event Records"}),el("span",{class:"ev-records-read",text:"Read only"})]),body
+    ]);
+    details.addEventListener("toggle",()=>{if(details.isConnected){if(details.open){EVENT_RECORDS_OPEN.add(key); if(!body.childNodes.length) body.replaceChildren(...build());}
+      else {EVENT_RECORDS_OPEN.delete(key); body.replaceChildren();}}});
+    return details;
+  }
+
   function renderCalendar() {
     const y = S.month.getFullYear(), m = S.month.getMonth();
     $("cal-month").textContent = MONTH_FULL[m] + " " + y;
@@ -2344,6 +2431,7 @@
             calEditButton(e, key),
             calRemoveButton(e)
           ]),
+          e.ev ? calendarEventRecords(e.ev) : null,
           CAL_FORM && CAL_FORM.key === key ? CAL_FORM.node : null
         ])
       ]));
@@ -2359,6 +2447,7 @@
           el("div", { class: "t", text: u.title }),
           u.sub ? el("div", { class: "sub", text: u.sub }) : null,
           el("div", { class: "meta", style: "margin-top:5px" }, [calEditButton(u, key, "Set a date"), calRemoveButton(u)]),
+          u.ev ? calendarEventRecords(u.ev) : null,
           CAL_FORM && CAL_FORM.key === key ? CAL_FORM.node : null
         ])
       ]));
