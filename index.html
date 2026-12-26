@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@600&amp;display=swap" />
-<link rel="stylesheet" href="styles.css?v=92" />
+<link rel="stylesheet" href="styles.css?v=93" />
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png" />
 <link rel="apple-touch-icon" href="icons/icon-180.png" />
@@ -48,6 +48,7 @@
       <span class="nav-group" role="presentation">Planning</span>
       <button class="tab" role="tab" id="tab-calendar" aria-controls="view-calendar" aria-selected="false" data-view="calendar">Calendar <span class="n" id="n-calendar"></span></button>
       <button class="tab" role="tab" id="tab-tasks" aria-controls="view-tasks" aria-selected="false" data-view="tasks">Tasks <span class="n" id="n-tasks"></span></button>
+      <button class="tab" role="tab" id="tab-operations" aria-controls="view-operations" aria-selected="false" data-view="operations" hidden>Operations</button>
       <span class="nav-group" role="presentation">Fundraising</span>
       <button class="tab" role="tab" id="tab-money" aria-controls="view-money" aria-selected="false" data-view="money">Money <span class="n" id="n-money"></span></button>
       <button class="tab" role="tab" id="tab-sponsors" aria-controls="view-sponsors" aria-selected="false" data-view="sponsors">Sponsors <span class="n" id="n-sponsors"></span></button>
@@ -143,6 +144,10 @@
     </div>
   </section>
 
+  <section id="view-operations" role="tabpanel" aria-labelledby="tab-operations" tabindex="0" hidden>
+    <h2 class="sec">Operations</h2>
+    <div class="note-box" id="operations-content"></div>
+  </section>
   <section id="view-tasks" role="tabpanel" aria-labelledby="tab-tasks" tabindex="0" hidden>
     <h2 class="sec">Tasks</h2>
     <p class="hint">Every job someone was given or took on, and where it stands.</p>
@@ -271,8 +276,8 @@
 <script src="firebase-config.js?v=92"></script>
 <script src="merch.js?v=92"></script>
 <script src="merch3d.js?v=92"></script>
-<script src="app.js?v=92"></script>
-<script type="module" src="live.js?v=92"></script>
+<script src="app.js?v=93"></script>
+<script type="module" src="live.js?v=93"></script>
 <!-- the live broadcast popup, sent from admin/notify/ -->
 <script type="module" src="notify-popup.js?v=92"></script>
 </body>

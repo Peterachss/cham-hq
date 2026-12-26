@@ -864,7 +864,7 @@
     bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 60;
     background: var(--ink); color: var(--paper);
     padding: 10px 16px; border-radius: 10px; font-size: 13.5px;
-    box-shadow: var(--float); max-width: calc(100% - 32px);
+    box-shadow: var(--float); max-width: calc(100% - 32px); pointer-events: none;
   }
 
   /* on a phone the sheet comes up from the bottom, where a thumb is */
@@ -1303,7 +1303,7 @@
     .cd-n { font-size: 38px; }
     .cd-what b { font-size: 19px; }
     .cd-jobs li { align-items: flex-start; }
-    .cd-jobs li > span:nth-child(2) { white-space: normal; overflow: visible; }
+    .cd-jobs li > span:nth-child(2) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
     .cd-jobs .pill { font-size: 11px; padding: 2px 6px; margin-top: 1px; }
 
     /* the tool buttons stay on one line and scroll sideways */
@@ -1416,7 +1416,25 @@
 .cal-form .an-text, .task .tedit .an-text { width: 100%; }
 .cal-new { padding: 12px 14px; }
 .cal-new .filters { margin: 0; }
+.evrow .t, .evrow .sub, .ev-job > span:last-child { overflow-wrap: anywhere; }
+.ev-job > span:last-child { min-width: 0; }
 .evrow .cal-rm { padding: 3px 10px; font-size: 12px; }
+.cal-remove, .task-assignees > summary, .task-assignees > label {
+  min-width: 44px;
+  min-height: 44px;
+}
+.task-assignees > summary { align-content: center; cursor: pointer; }
+.task-assignees > label { display: flex; cursor: pointer; overflow-wrap: anywhere; }
+.cal-remove:focus-visible, .task-assignees > summary:focus-visible,
+.task-assignees > label:has(input:focus-visible) {
+  outline: 2px solid var(--jade);
+  outline-offset: 2px;
+}
+@media (max-width: 1099px) {
+  .cal-remove, .task-assignees > summary, .task-assignees input {
+    scroll-margin-block: 110px 82px;
+  }
+}
 
 /* ---- merch ---- */
 .merch-about { color: var(--muted); font-size: 13px; margin: -4px 0 12px; max-width: 70ch; }

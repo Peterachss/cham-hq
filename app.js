@@ -590,17 +590,19 @@
     selected: TODAY
   };
 
-  const VIEWS = ["me","updates","calendar","tasks","money","sponsors","merch","tracker","photos"];   // the menu's order
+  const VIEWS = ["me","updates","calendar","tasks","operations","money","sponsors","merch","tracker","photos"];   // the menu's order
   document.querySelectorAll(".tab").forEach((btn) => {
     btn.addEventListener("click", () => setView(btn.dataset.view));
     btn.addEventListener("keydown", (e) => {
-      const i = VIEWS.indexOf(btn.dataset.view);
-      const N = VIEWS.length;
-      if (e.key === "ArrowRight") { e.preventDefault(); setView(VIEWS[(i+1)%N]); $("tab-"+VIEWS[(i+1)%N]).focus(); }
-      if (e.key === "ArrowLeft")  { e.preventDefault(); setView(VIEWS[(i+N-1)%N]); $("tab-"+VIEWS[(i+N-1)%N]).focus(); }
+      const visible = VIEWS.filter(view => !$("tab-" + view).hidden);
+      const i = visible.indexOf(btn.dataset.view);
+      const N = visible.length;
+      if (e.key === "ArrowRight") { e.preventDefault(); setView(visible[(i+1)%N]); $("tab-"+visible[(i+1)%N]).focus(); }
+      if (e.key === "ArrowLeft")  { e.preventDefault(); setView(visible[(i+N-1)%N]); $("tab-"+visible[(i+N-1)%N]).focus(); }
     });
   });
   function setView(v) {
+    if (v === "operations" && $("tab-operations").hidden) v = "me";
     S.view = v;
     document.body.dataset.view = v;            // lets the stylesheet show team-wide blocks on team tabs only
     // photos and designs are heavy: they download the first time their tab opens
@@ -1581,7 +1583,7 @@
       const gone = replaced();
       EVENTS.filter((e) => !gone.has(planKey(e))).forEach((e) => {
         if (e.date >= TODAY && e.state !== "past" && /sale|fundrais|booth|drop|market|tournament|program/i.test(e.title))
-          out.push({ name: e.title.replace(/^Target:\s*/i, ""), date: e.date, tentative: e.state === "target" });
+          out.push({ name: e.title.replace(/^Target:\s*/i, ""), date: e.date, tentative: e.state === "target", replaces: planKey(e) });
       });
     }
     const seen = new Set();
@@ -1670,7 +1672,7 @@
       save.disabled = true;
       try {
         await window.ChamLive.saveEvent(id, { name: name.value.trim(), date: date.value, locked: locked.checked,
-          line: line.value.trim(), jobs: [...picked] });
+          line: line.value.trim(), jobs: [...picked], ...(!id && cur.replaces ? { replaces: cur.replaces } : {}) });
         close(); toast("Countdown updated");
       } catch (err) { save.disabled = false; msg.textContent = "Didn\u2019t save. " + (err.code || err.message); msg.classList.add("bad"); }
     } });
@@ -1683,7 +1685,10 @@
       el("div", { class: "sf-row" }, [
         id ? el("button", { class: "act ghost danger", type: "button", text: "Delete event", onclick: async (ev) => {
           if (!tapTwice(ev.currentTarget, "Tap again to delete")) return;
-          try { await window.ChamLive.deleteEvent(id); close(); } catch (err) { toast("Didn\u2019t delete. " + (err.code || err.message)); }
+          const button = ev.currentTarget;
+          button.disabled = save.disabled = true;
+          try { await removeCalItem({ ev: cur }); }
+          catch (err) { button.disabled = save.disabled = false; toast("Didn’t delete. " + (err.code || err.message)); }
         } }) : el("span"),
         el("div", { class: "sf-row" }, [el("button", { class: "act ghost", type: "button", text: "Cancel", onclick: close }), save])
       ]), msg
@@ -2201,13 +2206,16 @@
      a plan date (or an edited copy of one) is hidden rather than deleted,
      or the plan's own version would come straight back. */
   async function removeCalItem(e) {
+    if (!calAdmin()) throw new Error("Admin access required.");
     if (e.task) await window.ChamLive.deleteTask(e.task.id);
     else if (e.meeting) await window.ChamLive.deleteMeeting(e.meeting.id);
     else if (e.plan) await window.ChamLive.saveEvent(null, { name: e.title, date: e.date || "", hidden: true, replaces: planKey(e.plan) });
+    else if (!e.ev?.id) throw new Error("Event unavailable. Refresh the calendar.");
     else if (e.ev.replaces) await window.ChamLive.saveEvent(e.ev.id, { hidden: true });
     else await window.ChamLive.deleteEvent(e.ev.id);
+    if (e.ev && EV_EDIT === e.ev.id) { EV_EDIT = null; renderCountdown(); }
     if (CAL_FORM && CAL_FORM.key === calKey(e)) CAL_FORM = null;
-    renderCalendar();
+    if (S.view === "calendar") renderCalendar();
     toast(e.task ? "Job deleted" : "Removed from the calendar");
   }
   function calRemoveButton(e) {
@@ -2241,7 +2249,9 @@
     } });
     const del = el("button", { class: "act ghost danger", type: "button", text: "Remove", onclick: async (x) => {
       if (!tapTwice(x.currentTarget, "Tap again to remove")) return;
-      try { await removeCalItem(e); } catch (err) { fail(err); }
+      del.disabled = save.disabled = true;
+      try { await removeCalItem(e); }
+      catch (err) { del.disabled = save.disabled = false; toast("Didn’t remove. " + (err.code || err.message)); }
     } });
     return el("div", { class: "tedit cal-form" }, [
       el("div", { class: "adrow" }, [name, date]),

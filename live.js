@@ -143,6 +143,75 @@ if (!CONFIGURED) {
     bar.append(el("span", { class: "au-lead", text: "Members:" }), email, pass, go, forgot, bot, note);
   }
 
+  // Set the exact approved Worker HTTPS origin when the backend has passed release review.
+  const OPERATIONS_ORIGIN = "https://cham-hq-operations.bachhoangsg.workers.dev";
+  let operationsAbort, operationsTasks = [];
+  function showOperations(user, session) {
+    operationsAbort?.abort();
+    operationsAbort = new AbortController();
+    const {signal} = operationsAbort;
+    const tab = document.getElementById("tab-operations");
+    const panel = document.getElementById("operations-content");
+    tab.hidden = !OPERATIONS_ORIGIN || !user || !session?.admin || !window.ChamHQ.adminModeOn();
+    panel.replaceChildren();
+    if (tab.hidden) {
+      if (document.body.dataset.view === "operations") document.getElementById("tab-me").click();
+      return;
+    }
+    const status = el("p", {role:"status",text:"Check your connection before reviewing a task."});
+    const check = el("button", {type:"button",class:"act",text:"Check Connection", onclick:async () => {
+      try {
+        const result = await request({op:"status"});
+        if (!signal.aborted) status.textContent = result.progressEnabled
+          ? "Connected · task progress edits enabled" : "Connected · read-only operations";
+      } catch { if (!signal.aborted) status.textContent = "Operations unavailable. Check your connection and admin access."; }
+    }});
+    async function request(body) {
+      const token = await user.getIdToken();
+      if (signal.aborted || auth.currentUser !== user || !window.ChamHQ.adminModeOn()) throw Error("Admin mode required");
+      const response = await fetch(OPERATIONS_ORIGIN + "/api/operations", {
+        method:"POST", credentials:"omit", cache:"no-store", redirect:"error", signal,
+        headers:{"Content-Type":"application/json",Authorization:"Bearer "+token}, body:JSON.stringify(body),
+      });
+      if (!response.ok) throw Error("Operations unavailable");
+      return response.json();
+    }
+    const taskPicker = el("select", {"aria-label":"Task"});
+    taskPicker.append(el("option",{value:"",text:"Choose a task"}));
+    for (const task of operationsTasks) taskPicker.append(el("option",{value:task.id,text:task.title}));
+    const taskStatus = el("p",{role:"status"});
+    const progress = el("input",{type:"number",min:"0",max:"100",step:"1","aria-label":"Progress percentage"});
+    const save = el("button",{type:"button",class:"act",text:"Confirm Progress",disabled:true});
+    let selected;
+    progress.disabled = true;
+    taskPicker.onchange = async () => {
+      const id = taskPicker.value;
+      selected = null;
+      save.disabled = progress.disabled = true;
+      taskStatus.textContent = "";
+      if (!id) return;
+      try {
+        const [task, state] = await Promise.all([request({op:"task",id}),request({op:"status"})]);
+        if (signal.aborted || taskPicker.value !== id) return;
+        selected = task;
+        progress.value = task.progress ?? "";
+        save.disabled = progress.disabled = !state.progressEnabled || !["open","doing","blocked"].includes(task.status);
+        taskStatus.textContent = task.title + " · " + (task.progress == null ? "No percentage recorded" : task.progress + "%");
+      } catch { if (!signal.aborted && taskPicker.value === id) taskStatus.textContent = "Task could not be read."; }
+    };
+    save.onclick = async () => {
+      if (!selected || progress.value === "" || !progress.checkValidity()) return;
+      const id = taskPicker.value;
+      save.disabled = taskPicker.disabled = progress.disabled = true;
+      try {
+        const saved = await request({op:"progress",id,version:selected.version,progress:Number(progress.value)});
+        if (!signal.aborted) taskStatus.textContent = "Verified progress · " + saved.progress + "%";
+      } catch { if (!signal.aborted) taskStatus.textContent = "Update unconfirmed. Select the task again to refresh its current progress."; }
+      finally { selected = null; taskPicker.disabled = false; taskPicker.value = ""; }
+    };
+    panel.append(check,status,taskPicker,taskStatus,progress,save);
+  }
+  let activeOperationsSession;
   function showSignedIn(session) {
     document.body.classList.remove("auth-pending");
     bar.hidden = false;
@@ -159,6 +228,7 @@ if (!CONFIGURED) {
             const now = window.ChamHQ.toggleAdminMode();
             b.classList.toggle("on", now); b.setAttribute("aria-checked", String(now));
             b.lastChild.textContent = now ? "Admin mode on" : "Admin mode off";
+            showOperations(auth.currentUser, session);
           } }, [el("span", { class: "au-knob", "aria-hidden": "true" }), el("span", { text: on ? "Admin mode on" : "Admin mode off" })]);
         return b;
       })() : null,
@@ -270,6 +340,9 @@ if (!CONFIGURED) {
 
   /* ----- auth state ------------------------------------------------ */
   onAuthStateChanged(auth, async (user) => {
+    activeOperationsSession = null;
+    operationsTasks = [];
+    showOperations(null, null);
     if (unsubTasks) { unsubTasks(); unsubTasks = null; }
     if (unsubUpdates) { unsubUpdates(); unsubUpdates = null; }
     if (unsubPhotos) { unsubPhotos(); unsubPhotos = null; }
@@ -353,8 +426,11 @@ if (!CONFIGURED) {
       nudged: member.notifyNudge || null,         // an admin asked this person to turn notifications on
       sysadmin: member.sysadmin === true          // runs the background jobs: sees their status
     };
+    if (auth.currentUser !== user) return;
     window.ChamHQ.setSession(session);
     showSignedIn(session);
+    activeOperationsSession = session;
+    showOperations(user, session);
 
     // Live tasks
     unsubTasks = onSnapshot(collection(db, "tasks"),
@@ -379,6 +455,11 @@ if (!CONFIGURED) {
           });
         });
         window.ChamHQ.setTasks(rows);
+        if (activeOperationsSession === session && auth.currentUser === user) {
+          const firstLoad = operationsTasks.length === 0;
+          operationsTasks = rows;
+          if (firstLoad) showOperations(user, session);
+        }
       },
       (err) => {
         console.error("Chạm HQ: lost the task feed", err);
@@ -514,6 +595,8 @@ if (!CONFIGURED) {
         qs.forEach((d) => {
           const v = d.data();
           rows.push({ id: d.id, name: v.name || "Event", date: v.date || "", locked: v.locked === true,
+            hidden: v.hidden === true, replaces: typeof v.replaces === "string" ? v.replaces : "",
+            sub: typeof v.sub === "string" ? v.sub : "",
             jobs: Array.isArray(v.jobs) ? v.jobs : null, line: v.line || "" });
         });
         window.ChamHQ.setEventsDb(rows);
