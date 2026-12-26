@@ -1,3 +1,4 @@
+import {reminderPlan} from "./reminder-plan.mjs?v=1";
 /* Operations presentation: existing authenticated adapter only. No provider
    endpoints or timers; provider mounts belong to separately reviewed adapters. */
 const STATUS = {
@@ -48,6 +49,9 @@ export function mountOperations({root, request, isAdmin, isDeveloper, signal, na
   const save = button("Confirm Progress",()=>saveProgress(),"act");
   const taskPicker = node("select",null,"ad-in op-select",{"aria-label":"Task"});
   const progress = node("input",null,"ad-in op-progress-input",{type:"number",min:"0",max:"100",step:"1","aria-label":"Progress percentage"});
+  const reminderCount = pill("Waiting");
+  const reminderRows = node("div",null,"op-reminder-list",{"aria-live":"polite"});
+  const reminderNote = node("p","Review suggestions only. No reminders are scheduled or sent.","op-muted");
   const taskStatus = node("p","Choose a task to see its current progress.","op-muted",{role:"status","aria-live":"polite"});
   const recordedValue = node("b","—");
   const recordedFill = node("i",null);
@@ -124,6 +128,18 @@ export function mountOperations({root, request, isAdmin, isDeveloper, signal, na
     feedValue.textContent=feedReady?String(tasks.filter(t=>t.status!=="done").length):"—";
     feedLabel.textContent=feedReady?(fromCache?"Open tasks · saved snapshot":"Open tasks · loaded HQ task feed"):"Task feed is not confirmed.";
     if(devToggle)devFeed.textContent=feedReady?(fromCache?"Saved snapshot, not server-confirmed":"Available from the existing subscription"):"Waiting or unavailable";
+    const plan=feedReady?reminderPlan(tasks):{count:0,items:[]};
+    reminderCount.textContent=feedReady?String(plan.count)+" to review":"Waiting";
+    reminderCount.className="op-pill "+(plan.count?"warn":"neutral");
+    reminderRows.replaceChildren();
+    reminderNote.textContent=feedReady?(fromCache?"Saved task snapshot. Suggestions only; nothing is scheduled or sent.":"Based on the loaded task feed. Suggestions only; nothing is scheduled or sent."):"Task feed not confirmed. No reminders are scheduled or sent.";
+    if(feedReady&&plan.items.length){
+      for(const t of plan.items){
+        const review=button("Review",()=>{if(!feedReady||performing||!tasks.some(r=>r.id===t.id))return;taskPicker.value=t.id;taskPicker.dispatchEvent(new Event("change"));taskPicker.focus();},"act ghost",{"aria-label":"Review "+t.title});
+        reminderRows.append(group("div","op-reminder-row",[group("div","op-reminder-copy",[node("strong",t.title),node("span",t.label,"op-muted")]),review]));
+      }
+      if(plan.count>plan.items.length)reminderRows.append(node("p",`${plan.count-plan.items.length} more; see Tasks.`,"op-muted"));
+    } else if(feedReady)reminderRows.append(node("p","No open tasks due soon or blocked.","op-muted"));
     const previous = taskPicker.value;
     taskPicker.replaceChildren(node("option","Choose a task",null,{value:""}));
     if(feedReady)for(const t of tasks){
@@ -207,6 +223,8 @@ export function mountOperations({root, request, isAdmin, isDeveloper, signal, na
     group("div","op-mini-row",[node("span","Group chats"),pill("Phase 2")]),
     slots.instagram
   ]);
+  const reminders=card("◷","Reminder planning","Tasks due soon or blocked",reminderCount,[reminderNote,reminderRows]);
+  reminders.classList.add("op-reminder-card");
   const approvals=card("✓","Approvals","Leadership review",pill("Review in Updates"),[
     node("p","Existing HQ requests remain in Updates. New sponsor and Instagram approvals will appear here only once those integrations are enabled.","op-muted"),
     group("div","op-actions",[link("Open requests","updates","requests")]),slots.approvals
@@ -220,7 +238,7 @@ export function mountOperations({root, request, isAdmin, isDeveloper, signal, na
   sponsors.classList.add("op-sponsor-card");instagram.classList.add("op-instagram-card");approvals.classList.add("op-approval-card");
   root.append(
     group("div","op-top",[group("div","op-intro",[node("p","Monitor access, review HQ tasks and manage connected workflows.","op-muted")]),devToggle]),
-    stats,group("div","op-grid",[group("div","op-column",[connectionCard,sponsors,approvals]),group("div","op-column",[taskCard,instagram])])
+    stats,group("div","op-grid",[group("div","op-column",[connectionCard,reminders,sponsors]),group("div","op-column",[taskCard,instagram,approvals])])
   );
   if(devToggle)root.append(developer);
   signal.addEventListener("abort",()=>{disposed=true;requestGeneration++;root.replaceChildren();},{once:true});

@@ -11,7 +11,7 @@
  *   - a member can tick off their own jobs
  *   - admins (Peter, Bach) can add, edit and delete anybody's
  * ------------------------------------------------------------------ */
-import { mountOperations } from "./operations-dashboard.mjs?v=1";
+import { mountOperations } from "./operations-dashboard.mjs?v=2";
 
 const CFG = window.CHAM_FIREBASE || {};
 const CONFIGURED = Boolean(CFG.apiKey && CFG.projectId);
@@ -411,7 +411,7 @@ if (!CONFIGURED) {
     showOperations(user, session);
 
     // Live tasks
-    unsubTasks = onSnapshot(collection(db, "tasks"),
+    unsubTasks = onSnapshot(collection(db, "tasks"), {includeMetadataChanges:true},
       (qs) => {
         const rows = [];
         qs.forEach((d) => {

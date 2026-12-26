@@ -2106,3 +2106,11 @@ input[type="file"]::file-selector-button:hover { border-color: var(--jade); back
   #operations-content .op-card { padding: 11px; }
   #operations-content .op-actions .act, #operations-content .op-top > .act, #operations-content .op-developer > .act { min-height: 36px; }
 }
+
+/* Read-only reminder planning: native UI rhythm, no provider actions. */
+#operations-content .op-reminder-list { display: grid; gap: 0; }
+#operations-content .op-reminder-row { display: flex; gap: 10px; justify-content: space-between; align-items: center; border-top: 1px solid var(--line-soft); padding: 8px 0; }
+#operations-content .op-reminder-copy { min-width: 0; display: grid; gap: 3px; }
+#operations-content .op-reminder-copy strong { font-size: 12px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+#operations-content .op-reminder-row .act { flex-shrink: 0; font-size: 11px; }
+@media (max-width: 800px) { #operations-content .op-reminder-card { order: 2; } }
