@@ -12,7 +12,7 @@
 /* Production: the live site on GitHub Pages and the cham-hq Vercel production
    addresses. Everything else (Vercel branch previews, localhost) talks to the
    separate cham-hq-staging project, which only ever holds made-up records.
-   Add ?env=prod or ?env=staging to override while testing. */
+   Add ?env=staging to test the staging database from a live address. */
 const CHAM_PROD_HOSTS = [
   "peterachss.github.io",
   "cham-hq.vercel.app",
@@ -36,8 +36,8 @@ const CHAM_FIREBASE_STAGING = {
   appId:             "1:715962308931:web:e83fe2b1a182b91847f7f6"
 };
 window.CHAM_ENV = (function () {
-  const forced = new URLSearchParams(location.search).get("env");
-  if (forced === "prod" || forced === "staging") return forced;
+  // Previews can never be switched to the live database, only the other way.
+  if (new URLSearchParams(location.search).get("env") === "staging") return "staging";
   return CHAM_PROD_HOSTS.includes(location.hostname) ? "prod" : "staging";
 })();
 window.CHAM_FIREBASE = window.CHAM_ENV === "prod" ? CHAM_FIREBASE_PROD : CHAM_FIREBASE_STAGING;
