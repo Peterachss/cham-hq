@@ -1,24 +1,15 @@
 (async () => {
   "use strict";
 
-  /* ------------------------------------------------------------------ *
-   * data — everything below comes from the ISHCMC Chạm Nonprofit group
-   * chat export of 25 Sep 2026. Nothing is invented.
-   * ------------------------------------------------------------------ */
   /* Members only: nothing is on the page until a member signs in. live.js
      checks the account, reads the base data from the members-only
      database and hands it over here. Signed out, this simply waits. */
   let TODAY, PEOPLE, DAYS, TASKS, EVENTS, UNDATED, MONEY, LINKS;
-  const boot = window.__chamData || await new Promise((res) =>
+  const boot = await new Promise((res) =>
     window.addEventListener("cham-data", (e) => res(e.detail), { once: true }));
   ({ TODAY, PEOPLE, DAYS, TASKS, EVENTS, UNDATED, MONEY, LINKS } = boot);
 
-  /* TODAY used to be typed into data.json by hand, which meant that the
-     moment somebody forgot, every "overdue" and "3 days ago" on the page
-     quietly went wrong. Now the page just asks the device what day it is.
-     The date in data.json is kept for one job only: stamping how far the
-     chat was read. */
-  const CHAT_READ = TODAY;
+  const SNAPSHOT_DATE = TODAY;
   TODAY = isoDay(new Date());
 
   /* ------------------------------------------------------------------ *
@@ -190,10 +181,6 @@
     return p;
   }
 
-  /* ------------------------------------------------------------------ *
-   * bridge to live.js (sign-in + Firestore). If live.js is not wired up
-   * or nobody is signed in, TASKS stays exactly as data.json had it.
-   * ------------------------------------------------------------------ */
   const BASE_TASKS = TASKS;
   const BASE_DAYS = DAYS;
   let SESSION = null;
@@ -223,9 +210,6 @@
   let SEARCH_FOCUS = null;      // the item a search result last jumped to
   const NUDGED = {};          // job id -> when you last nudged it, this visit
 
-  /* Live entries sit on top of what data.json already had, rather than
-     replacing it, so the chat history from before any of this existed
-     stays in the feed. Same date means same card. */
   function mergedDays() {
     if (!LIVE_UPDATES) return BASE_DAYS;
     const byKey = new Map();
@@ -499,8 +483,6 @@
     drawNotify();
   }
 
-  /* Buzz every device you have, to check. The sender on Peter's laptop picks
-     it up within seconds; with the laptop off, GitHub does within ~15 min. */
   async function sendTest(e) {
     const b = e.currentTarget, txt = b.parentNode.querySelector(".nb-text");
     if (!SESSION || !window.ChamLive || !window.ChamLive.testPush) return;
@@ -800,8 +782,8 @@
     /* for Thuan the useful number is what has not reached the sheet yet */
     $("n-money").textContent = LEDGER ? (LEDGER.filter((m) => m.status === "new").length || "") : "";
 
-    const cr = fromIso(CHAT_READ);
-    $("stamp").textContent = cr ? "Chat read to " + pretty(CHAT_READ) + " " + cr.getFullYear() : "";
+    const cr = fromIso(SNAPSHOT_DATE);
+    $("stamp").textContent = cr ? "Member data through " + pretty(SNAPSHOT_DATE) + " " + cr.getFullYear() : "";
   }
 
   /* ----- updates ----- */
@@ -870,8 +852,7 @@
         const row = el("div", { class: "bullet" + (i.key ? " key" : "") + (i.auto ? " auto" : ""), "data-sk": feedKey(day, i) }, [
           avatar(i.who), richText(i.text)
         ]);
-        /* only entries that came from the database can be removed here;
-           the ones from data.json are edited in the file */
+
         if (i.id && SESSION && window.ChamLive && (SESSION.admin || SESSION.personKey === i.who)) {
           row.appendChild(el("button", {
             class: "bullet-x", type: "button", title: "Remove this line",
@@ -917,15 +898,6 @@
     return sel;
   }
 
-  /* ------------------------------------------------------------------ *
-   * reading a pasted chat
-   *
-   * Instagram does not paste as "Bach: hello". It puts the sender's name
-   * on its own line and then their messages underneath, until the next
-   * name. It also drops in timestamps, "Seen", reaction lines and other
-   * furniture. This walks the lines keeping track of who is talking.
-   * ------------------------------------------------------------------ */
-
   /** which Chạm person, if any, a line names */
   function whoIsThis(raw) {
     const line = String(raw).trim().replace(/[:\u2013-]\s*$/, "").toLowerCase();
@@ -936,7 +908,7 @@
       if (k === "team") continue;
       const name = (PEOPLE[k].name || "").toLowerCase();
       if (line === k || line === name) return k;
-      /* display names like "Peter Gallagher" or "thuan__17" */
+
       if (words.some((w) => w.replace(/[^a-z\u00C0-\u1EF9]/g, "") === k
                          || w.replace(/[^a-z\u00C0-\u1EF9]/g, "") === name)) return k;
     }
@@ -1040,7 +1012,6 @@
       const line = raw.trim();
       if (!line) return;
 
-      /* "Bach: we met Mr Marshall" - still supported */
       const inline = /^\s*([A-Za-z\u00C0-\u1EF9 ._]{1,24}?)\s*[:\u2013-]\s+(.*)$/.exec(line);
       if (inline) {
         const k = whoIsThis(inline[1]);
@@ -1451,11 +1422,6 @@
     return el("div", { class: "gc-status " + o.status }, [el("span", { "aria-hidden": "true", text: icon }), el("span", { text }), act]);
   }
 
-  /* ------------------------------------------------------------------ *
-   * Announce - admins ping everyone's phone from here. The site only
-   * files the message; the sender on Peter's computer pushes it within
-   * seconds and writes back how many people got it.
-   * ------------------------------------------------------------------ */
   /* ------------------------------------------------------------------ *
    * Admins: who is actually getting notifications. The list comes from the
    * sender (meta/pushStatus); nudging someone puts a banner in front of
@@ -2432,7 +2398,8 @@
             calRemoveButton(e)
           ]),
           e.ev ? calendarEventRecords(e.ev) : null,
-          CAL_FORM && CAL_FORM.key === key ? CAL_FORM.node : null
+          CAL_FORM && CAL_FORM.key === key ? CAL_FORM.node : null,
+          SESSION && e.ev?.id ? window.ChamFinancePreview?.event(e.ev.id,financeLinkCandidates) : null
         ])
       ]));
     });
@@ -2884,9 +2851,6 @@
     node.appendChild(el("span", { class: "act-err", text: msg }));
   }
 
-  /* ------------------------------------------------------------------ *
-   * admin panel — Peter and Bach hand out the work here
-   * ------------------------------------------------------------------ */
   function renderAdmin() {
     const box = $("admin-panel");
     if (!box) return;
@@ -4841,7 +4805,8 @@
         el("span", { class: "sl-code", text: o.code }),
         el("div", { class: "sl-who" }, [
           el("b", { text: o.name + (o.cls ? " \u00b7 " + o.cls : "") }),
-          el("span", { text: what + (o.note ? " \u2014 \u201c" + o.note + "\u201d" : "") + (o.contact ? " \u00b7 " + o.contact : "") })
+          el("span", { text: what + (o.note ? " \u2014 \u201c" + o.note + "\u201d" : "") + (o.contact ? " \u00b7 " + o.contact : "") }),
+          admin && o.paid===false && o.pickedUp===false ? window.ChamFinancePreview?.preorder(o.id) : null
         ]),
         el("span", { class: "sl-amt" }, [el("b", { text: fmtVnd(orderTotal(o, s)) }), el("span", { text: o.pay === "transfer" ? "transfer" : "cash" })]),
         el("div", { class: "sl-flips" }, [flip("paid", "Paid"), flip("pickedUp", "Picked up"),
@@ -4863,6 +4828,28 @@
     ]);
   }
 
+  function financeLinkCandidates(type) {
+    const source = {
+      sale: [SALES,"name"], expense: [LEDGER,"description"],
+      task: [TASKS,"title"], update: [LIVE_UPDATES,"text"]
+    }[type];
+    return source ? (source[0]||[]).filter(row => row.id).slice(0,50)
+      .map(row => ({id:row.id,title:String(row[source[1]]||"Untitled").slice(0,75)})) : [];
+  }
+
+  function renderSheetSync() {
+    const root = $("money-sync-preview");
+    root.replaceChildren();
+    if (!canManageMoney() || !window.ChamFinancePreview) return;
+    root.append(el("strong", {text:"Finance Sheet"}), el("p", {
+      class:"an-sub", text:"Sheet export is paused. You can still link records and edit eligible preorders."
+    }));
+  }
+  window.addEventListener("cham-finance-preview", () => {
+    if (S.view==="money") {renderSales();renderMoney();}
+    if (S.view==="calendar") renderCalendar();
+  });
+
   function renderMoney() {
     const list = $("money-list");
     const tiles = $("money-tiles");
@@ -4870,6 +4857,7 @@
     list.replaceChildren(); tiles.replaceChildren(); chart.replaceChildren();
 
     renderMoneyCta();
+    renderSheetSync();
 
     if (!SESSION) {
       $("money-goal").replaceChildren();
@@ -5031,9 +5019,7 @@
   (function foot() {
     const l = $("links");
     LINKS.forEach((x) => l.appendChild(el("a", { href: x.url, target: "_blank", rel: "noopener noreferrer", text: x.label })));
-    $("foot-note").textContent =
-      "Built from the ISHCMC Chạm Nonprofit group chat, read up to Fri 25 Sep 2026. Peter keeps it updated, tell him in the chat if something here is wrong. " +
-      "This is an unlisted link, not a locked door: anyone who has the link can read it, so keep phone numbers, addresses and anything personal off it.";
+    $("foot-note").textContent = "Chạm HQ · Member workspace";
   })();
 
   /* ------------------------------------------------------------------ *

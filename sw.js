@@ -1,20 +1,16 @@
-/* Chạm HQ service worker.
-
-   Strategy: network first for everything that can change, falling back to
-   the cache when there is no signal. Only the icons are cache first, since
-   they never change.
-
-   This is deliberate. Cache-first on app.js and styles.css meant a phone
-   that had once loaded the page kept showing that version for good, and no
-   amount of reloading helped. Offline still works: every response is copied
-   into the cache on the way past, and the cache answers when the network
-   cannot. */
-const CACHE = "cham-hq-v103";
+/* Chạm HQ caches audited public assets only. */
+const CACHE = "cham-hq-v105";
 const SHELL = [
-  "./", "./index.html", "./styles.css?v=103", "./merch.js?v=92", "./merch3d.js?v=92", "./merch3d.webp?v=92", "./app.js?v=103",
-  "./firebase-config.js?v=92", "./live.js?v=103", "./operations-dashboard.mjs?v=2", "./reminder-plan.mjs?v=1", "./notify-popup.js?v=92", "./manifest.webmanifest",
+  "./", "./index.html", "./styles.css?v=105", "./merch.js?v=92", "./merch3d.js?v=105", "./merch3d.webp?v=92", "./app.js?v=105",
+  "./firebase-config.js?v=105", "./live.js?v=105", "./operations-dashboard.mjs?v=2", "./reminder-plan.mjs?v=1", "./event-model.mjs", "./event-relations.mjs?v=2", "./preorder-details.mjs?v=2", "./notify-popup.js?v=92", "./manifest.webmanifest",
   "./icons/icon-180.png", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-512-maskable.png"
 ];
+
+const CACHEABLE = new Set([
+  ...SHELL, "./judy-bust.webp?v=92", "./judy.webp",
+  "./merch3d.webp?v=89", "./models/hoodie.glb?v=89", "./models/tee.glb?v=89",
+  "./privacy.html", "./data-deletion.html",
+].map(path => new URL(path, self.registration.scope).href));
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -23,7 +19,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => /^cham-hq-v\d+$/.test(k) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -71,43 +67,29 @@ self.addEventListener("pushsubscriptionchange", (e) => {
     wins.forEach((w) => w.postMessage({ type: "push-resubscribe" }))));
 });
 
-self.addEventListener("fetch", (e) => {
-  const req = e.request;
-  if (req.method !== "GET") return;
-
-  // Never touch Firebase. Sign-in and the live task feed must always go
-  // to the network, and caching them would freeze the page on stale data.
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-
-  // Icons never change, so serve them from the cache and save the round trip.
-  if (url.pathname.includes("/icons/")) {
-    e.respondWith(
-      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
-        return res;
-      }))
-    );
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  // Only audited public shell assets enter Cache Storage. Auth, Firebase,
+  // arbitrary same-origin paths and links with arbitrary query strings stay network-only.
+  if (request.method !== "GET" || !CACHEABLE.has(request.url)) return;
+  const fromCache = () => caches.open(CACHE).then(cache => cache.match(request));
+  const fetchAsset = async () => {
+    const response = await fetch(new Request(request, {cache: "no-cache"}));
+    if (response.ok && !response.redirected) {
+      try {
+        const cache = await caches.open(CACHE);
+        await cache.put(request, response.clone());
+      } catch { /* Cache failures must not prevent the network response. */ }
+    }
+    return response;
+  };
+  if (new URL(request.url).pathname.includes("/icons/")) {
+    event.respondWith(fromCache().then(response => response || fetchAsset()));
     return;
   }
-
-  // Everything else: try the network, keep a copy, fall back to it offline.
-  // GitHub Pages tells browsers to keep files for 10 minutes, so a plain
-  // fetch can quietly come back with the old page. "no-cache" asks GitHub
-  // whether it changed first - a tiny request when nothing has.
-  const fresh = req.mode === "navigate"
-    ? new Request(req.url, { cache: "no-cache", credentials: "same-origin" })
-    : new Request(req, { cache: "no-cache" });
-  e.respondWith(
-    fetch(fresh)
-      .then((res) => {
-        if (res && res.status === 200) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match("./index.html")))
-  );
+  event.respondWith(fetchAsset().catch(async () =>
+    await fromCache() || (request.mode === "navigate"
+      ? await caches.open(CACHE).then(cache => cache.match("./index.html"))
+      : undefined) || Response.error()
+  ));
 });

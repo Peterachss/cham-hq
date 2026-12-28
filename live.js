@@ -1,16 +1,5 @@
-/* ------------------------------------------------------------------ *
- * Chạm HQ — sign-in and live tasks.
- *
- * This file is optional. If firebase-config.js has not been filled in,
- * it does nothing at all and the page stays exactly as it was: tasks
- * read from data.json, no sign-in, no editing.
- *
- * When it IS configured:
- *   - members sign in with email and password
- *   - tasks come from Firestore live, updating on every device at once
- *   - a member can tick off their own jobs
- *   - admins (Peter, Bach) can add, edit and delete anybody's
- * ------------------------------------------------------------------ */
+
+
 import { mountOperations } from "./operations-dashboard.mjs?v=2";
 
 const CFG = window.CHAM_FIREBASE || {};
@@ -35,7 +24,7 @@ if (!CONFIGURED) {
   } = auth_;
   const {
     getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-    terminate, clearIndexedDbPersistence, collection, doc, getDoc, onSnapshot,
+    terminate, clearIndexedDbPersistence, collection, doc, getDoc, getDocFromServer, onSnapshot,
     addDoc, updateDoc, deleteDoc, setDoc, serverTimestamp, query, where, orderBy, limit, getDocs, deleteField
   } = store_;
 
@@ -53,6 +42,8 @@ if (!CONFIGURED) {
     return Boolean(window.ChamHQ);
   }
   let wasIn = false;
+  let snapshotOwner = null;
+  let authGeneration = 0;
 
   const app  = initializeApp(CFG);
   const auth = getAuth(app);
@@ -103,7 +94,7 @@ if (!CONFIGURED) {
     bar.hidden = false;
     bar.replaceChildren();
 
-    const email = el("input", { type: "email", id: "au-email", placeholder: "you@example.com",
+    const email = el("input", { type: "email", id: "au-email", placeholder: "Your member email",
                                 autocomplete: "username", "aria-label": "Email" });
     const pass  = el("input", { type: "password", id: "au-pass", placeholder: "Password",
                                 autocomplete: "current-password", "aria-label": "Password" });
@@ -138,15 +129,36 @@ if (!CONFIGURED) {
       }
     });
 
-    /* the shared bot account: fills its email so only the code is typed */
-    const bot = el("button", { class: "au-link", type: "button", text: "Bot",
-      onclick: () => { email.value = "bot@cham-hq.local"; pass.value = ""; pass.placeholder = "Bot code"; pass.focus(); } });
-
-    bar.append(el("span", { class: "au-lead", text: "Members:" }), email, pass, go, forgot, bot, note);
+    bar.append(el("span", { class: "au-lead", text: "Members:" }), email, pass, go, forgot, note);
   }
 
   // Set the exact approved Worker HTTPS origin when the backend has passed release review.
   const OPERATIONS_ORIGIN = "https://cham-hq-operations.bachhoangsg.workers.dev";
+  // Generic finance controls require the matching additive production Rules.
+  const FINANCE_RECORDS_ENABLED = true;
+  let financeAbort;
+  async function financePreview(user, session) {
+    if (!FINANCE_RECORDS_ENABLED || CFG.projectId !== "cham-hq" || location.origin !== "https://peterachss.github.io") return;
+    financeAbort?.abort();
+    const guard = new AbortController(); financeAbort = guard;
+    const [events, preorders] = await Promise.all([import("./event-relations.mjs?v=2"), import("./preorder-details.mjs?v=2")]);
+    const role = () => {
+      if (guard.signal.aborted || activeOperationsSession !== session || auth.currentUser !== user) return null;
+      const admin = session.admin === true && window.ChamHQ.adminModeOn();
+      const finance = session.finance === true && (!session.admin || window.ChamHQ.adminModeOn());
+      return admin || finance ? {email:session.email,admin,finance} : null;
+    };
+    if (!role()) return;
+    const api = events.createEventRelations({db,sdk:store_,session:role});
+    const orderEditor = preorders.createOrderDetailEditor({db,sdk:store_,
+      isCurrentAdmin:()=>role()?.admin===true,currentAdminEmail:()=>role()?.email});
+    window.ChamFinancePreview = {
+      event:(id,candidates) => role() ? events.eventRecordsControl({document,eventId:id,api,role:role(),candidates}) : null,
+      preorder:id => role()?.admin ? preorders.preorderDetailsControl({document,editor:orderEditor,id}) : null
+    };
+    window.dispatchEvent(new Event("cham-finance-preview"));
+  }
+
   let operationsAbort, operationsTasks = [], operationsTasksReady = false, operationsTasksCached = false, operationsView;
   function showOperations(user, session) {
     operationsAbort?.abort();
@@ -316,6 +328,9 @@ if (!CONFIGURED) {
 
   /* ----- auth state ------------------------------------------------ */
   onAuthStateChanged(auth, async (user) => {
+    const generation = ++authGeneration;
+    const current = () => generation === authGeneration && auth.currentUser === user;
+    financeAbort?.abort(); delete window.ChamFinancePreview; document.getElementById("money-sync-preview")?.replaceChildren();
     activeOperationsSession = null;
     window.ChamHQ?.clearEventRecordsSession?.();
     operationsTasks = [];
@@ -346,6 +361,7 @@ if (!CONFIGURED) {
     signedIn = false;
 
     if (!user) {
+      document.body.classList.add("locked");
       // Signing out wipes the page and the device's saved copy, so nothing a member saw stays behind.
       if (wasIn) {
         try { await terminate(db); await clearIndexedDbPersistence(db); } catch (e) { console.warn("Chạm HQ: couldn't clear the saved copy", e); }
@@ -361,37 +377,48 @@ if (!CONFIGURED) {
     // Who is this, in Chạm terms?
     let member = null, lookupFailed = null;
     try {
-      const snap = await getDoc(doc(db, "members", user.email.toLowerCase()));
+      const snap = await getDocFromServer(doc(db, "members", user.email.toLowerCase()));
+      if (!current()) return;
       if (snap.exists()) member = snap.data();
     } catch (err) {
       lookupFailed = err;
       console.error("Chạm HQ: could not read your member record", err);
     }
 
+    if (!current()) return;
     if (!member) {
       await signOut(auth);
       const looked = user.email.toLowerCase();
       showSignedOut(lookupFailed
         ? "Signed in as " + looked + ", but could not read members/" + looked
           + " (" + (lookupFailed.code || "error") + "). The document ID must be exactly that."
-        : "That account is not on the Chạm list yet. Ask Peter or Bach to add it.");
+        : "Membership is required. Contact a Chạm HQ administrator.");
       return;
     }
 
-    // The base data: members only, so it can only be read now.
-    if (!window.__chamData) {
+    // Bootstrap only after the current account's membership was verified by the server.
+    if (snapshotOwner !== null && snapshotOwner !== user.uid) {
+      document.body.classList.add("locked");
+      location.reload();
+      return;
+    }
+    if (snapshotOwner === null) {
       try {
-        const s = await getDoc(doc(db, "site", "data"));
-        if (!s.exists()) throw new Error("site/data is missing");
-        window.__chamData = s.data();
-        window.dispatchEvent(new CustomEvent("cham-data", { detail: window.__chamData }));
-      } catch (err) {
-        console.error("Chạm HQ: could not load the site data", err);
-        showSignedOut("Signed in, but the Chạm data would not load (" + (err.code || err.message) + "). Reload to try again.");
+        const snapshot = await getDocFromServer(doc(db, "site", "data"));
+        if (!current()) return;
+        if (!snapshot.exists()) throw new Error("Member data is unavailable.");
+        snapshotOwner = user.uid;
+        window.dispatchEvent(new CustomEvent("cham-data", {detail: snapshot.data()}));
+      } catch (error) {
+        if (!current()) return;
+        console.error("Member data:", error);
+        showSignedOut("Could not load member data. Connect to the internet and try again.");
         return;
       }
     }
-    if (!(await pageReady())) { showSignedOut("The page did not finish loading. Reload to try again."); return; }
+    const ready = await pageReady();
+    if (!current()) return;
+    if (!ready) { showSignedOut("The page did not finish loading. Reload to try again."); return; }
     wasIn = true;
     document.body.classList.remove("locked");
 
@@ -410,6 +437,7 @@ if (!CONFIGURED) {
     showSignedIn(session);
     activeOperationsSession = session;
     showOperations(user, session);
+    financePreview(user,session).catch(()=>{});
 
     // Live tasks
     unsubTasks = onSnapshot(collection(db, "tasks"), {includeMetadataChanges:true},
@@ -453,7 +481,7 @@ if (!CONFIGURED) {
       });
 
     // Live entries in the day-by-day feed. These sit on top of whatever is
-    // already in data.json rather than replacing it, so the chat history
+
     // written before any of this existed stays put.
     unsubUpdates = onSnapshot(collection(db, "updates"),
       (qs) => {

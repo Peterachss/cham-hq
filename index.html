@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&amp;display=swap" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@600&amp;display=swap" />
-<link rel="stylesheet" href="styles.css?v=103" />
+<link rel="stylesheet" href="styles.css?v=105" />
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png" />
 <link rel="apple-touch-icon" href="icons/icon-180.png" />
@@ -104,7 +104,7 @@
 
     <div class="feed-head">
       <h2 class="sec">What happened, day by day</h2>
-      <p class="hint">From the group chat and from what people do on the site. Newest first.</p>
+      <p class="hint">Member updates. Newest first.</p>
     </div>
     <div class="filters" id="upd-filters"></div>
     <div class="feed" id="feed"></div>
@@ -171,6 +171,7 @@
     </div>
     <div class="subview" data-sub="log">
       <div id="money-cta"></div>
+      <div id="money-sync-preview" class="money-sync-preview"></div>
       <div id="money-tools"></div>
       <div class="filters" id="money-filters"></div>
       <div id="money-list"></div>
@@ -267,17 +268,15 @@
 
 <div class="wrap" id="boot-error" hidden>
   <div class="note-box" style="margin-top:24px">
-    <b>Could not load the page data.</b> It needs <code>data.json</code> sitting next to
-    <code>index.html</code>. If you are opening this straight off your computer, that will not work:
-    put the folder on GitHub Pages, or run a small local server, and it will load.
+    <b>Could not load member data.</b> Check your connection and sign in again.
   </div>
 </div>
 
-<script src="firebase-config.js?v=92"></script>
+<script src="firebase-config.js?v=105"></script>
 <script src="merch.js?v=92"></script>
-<script src="merch3d.js?v=92"></script>
-<script src="app.js?v=103"></script>
-<script type="module" src="live.js?v=103"></script>
+<script src="merch3d.js?v=105"></script>
+<script src="app.js?v=105"></script>
+<script type="module" src="live.js?v=105"></script>
 <!-- the live broadcast popup, sent from admin/notify/ -->
 <script type="module" src="notify-popup.js?v=92"></script>
 </body>

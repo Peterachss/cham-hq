@@ -1,16 +1,5 @@
-/* ------------------------------------------------------------------ *
- * Chạm HQ - admin/notify/: send a popup to everyone on every Chạm page.
- *
- * Sign in with your normal Chạm account. Only admins (admin: true on
- * your /members document: Peter, Bach, Thy) get the sender, and
- * firestore.rules refuse a broadcast from anyone else, so hiding the
- * form is only a courtesy.
- *
- * Sending writes one document to /broadcasts. notify-popup.js on every
- * page is listening and shows it within a second or two. With the box
- * ticked it also files an announcement, which the existing push sender
- * (scripts/announce.py, and push.py as backup) sends to members' phones.
- * ------------------------------------------------------------------ */
+
+
 const CFG = window.CHAM_FIREBASE || {};
 const $ = (id) => document.getElementById(id);
 

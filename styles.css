@@ -2134,3 +2134,16 @@ input[type="file"]::file-selector-button:hover { border-color: var(--jade); back
 .ev-record-metrics>div{display:grid;gap:2px;font-size:11px}
 .ev-record-metrics>div span{color:var(--muted,#777)}
 .ev-record-metrics>div b{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+
+/* Related records use the native HQ card rhythm; finance export stays off. */
+.event-records { margin-block:8px; min-width:0; overflow-wrap:anywhere; }
+.event-records > summary { min-height:32px; display:list-item; align-content:center; cursor:pointer; font-size:13px; font-weight:600; }
+.event-records select,.event-records input { width:100%; min-height:36px; margin:4px 0; padding:6px 9px; border:1px solid var(--control); border-radius:7px; background:var(--card-2); color:var(--ink); font:inherit; font-size:12px; }
+.event-records button { min-height:34px; margin:4px 0; padding:5px 10px; border:1px solid var(--line); border-radius:8px; background:var(--jade-soft); color:var(--jade); font:inherit; font-size:12px; cursor:pointer; }
+.event-records button[disabled] { opacity:.5; cursor:default; }
+.event-records > p { font-size:12px; color:var(--muted); margin:6px 0; }
+.event-records ul { padding-inline-start:19px; font-size:13px; margin:8px 0; }
+.event-money-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:6px; }
+.event-money-summary div { border:1px solid var(--line); padding:7px; border-radius:8px; }
+.event-money-summary strong { display:block; font-variant-numeric:tabular-nums; }
+.money-sync-preview:not(:empty) { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-block:8px; }
